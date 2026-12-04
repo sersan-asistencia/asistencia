@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asistencia SERSAN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F2F2EF;--surface:#FFFFFF;--ink:#24262A;--muted:#6B6E73;--line:#D9DAD6;
+  --accent:#F2B705;--accent-ink:#24262A;--steel:#3A3D42;
+  --ok:#1E7A46;--ok-bg:#E3F3E9;--bad:#B42318;--bad-bg:#FBE7E5;--sup:#1D5FA8;--sup-bg:#E5EEF9;--warn:#9A6700;--warn-bg:#FFF4D6;
+  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"Barlow",Arial,sans-serif;color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px}
+header{background:var(--steel);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:4px solid var(--accent);flex-wrap:wrap}
+header h1{font-family:var(--display);font-size:22px;margin:0;text-transform:uppercase;letter-spacing:.5px}
+header small{color:#C9CBCF;font-size:12px;display:block}
+.hright{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hright select,.hright button{min-height:36px;padding:6px 10px;font-size:14px}
+main{max-width:680px;margin:0 auto;padding:16px;display:grid;gap:14px}
+main.wide{max-width:1100px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:12px}
+h2{font-family:var(--display);font-size:20px;margin:0;text-transform:uppercase;letter-spacing:.4px}
+label{font-size:13px;font-weight:600;color:var(--muted);display:grid;gap:4px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%;min-height:44px}
+textarea{min-height:70px;resize:vertical}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:420px){.grid2{grid-template-columns:1fr}}
+button,.btn{font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.5;cursor:default}
+.btn-main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-size:17px}
+.btn-dark{background:var(--steel);color:#fff;border-color:var(--steel)}
+.btn-wa{background:#1F8F4E;color:#fff;border-color:#1F8F4E}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stat{border-radius:8px;padding:8px;text-align:center;font-variant-numeric:tabular-nums}
+.stat b{display:block;font-family:var(--display);font-size:26px;line-height:1}
+.stat span{font-size:12px}
+.s-ok{background:var(--ok-bg);color:var(--ok)}.s-bad{background:var(--bad-bg);color:var(--bad)}.s-sup{background:var(--sup-bg);color:var(--sup)}.s-pen{background:var(--warn-bg);color:var(--warn)}
+.list{display:grid;gap:8px}
+.w{border:1px solid var(--line);border-left:6px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px;background:var(--surface)}
+.w.p{border-left-color:var(--ok)}.w.a{border-left-color:var(--bad)}.w.sup{border-left-color:var(--sup)}.w.nr{border-left-color:var(--warn)}
+.w-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.w-name{font-weight:600;line-height:1.25}
+.w-meta{font-size:13px;color:var(--muted)}
+.tag{font-size:11px;font-weight:700;padding:3px 7px;border-radius:99px;white-space:nowrap;text-transform:uppercase}
+.tag.sup{background:var(--sup-bg);color:var(--sup)}.tag.nr{background:var(--warn-bg);color:var(--warn)}.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg .on-p{background:var(--ok);color:#fff;border-color:var(--ok)}
+.seg .on-a{background:var(--bad);color:#fff;border-color:var(--bad)}
+.x{background:transparent;border:none;color:var(--muted);min-height:32px;padding:4px 8px;font-weight:500;text-decoration:underline}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.notice{padding:10px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:14px}
+.notice.ok{background:var(--ok-bg);color:var(--ok)}.notice.bad{background:var(--bad-bg);color:var(--bad)}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;margin:0;max-height:320px;overflow:auto}
+.check{display:flex;gap:10px;align-items:center;font-weight:500;color:var(--ink);font-size:15px}
+.check input{width:22px;height:22px;min-height:0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--steel);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;display:none;z-index:50;max-width:90%}
+.empty{padding:14px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;padding:12px;z-index:40}
+.modal.open{display:flex}
+.sheet{background:var(--surface);border-radius:12px;padding:16px;width:100%;max-width:620px;display:grid;gap:12px;max-height:90%;overflow:auto}
+.results{display:grid;gap:6px;max-height:280px;overflow:auto}
+.res{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button.on{background:var(--steel);color:#fff;border-color:var(--steel)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;color:var(--muted)}
+td select,td input{min-height:34px;padding:4px 6px}
+.estado{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.login{max-width:420px;margin:40px auto;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Asistencia SERSAN</h1><small id="hsub">Registro diario por frente</small></div>
+  <div class="hright" id="hright" hidden>
+    <select id="selProy" aria-label="Proyecto"></select>
+    <button id="bAdmin" type="button" hidden>Administrar</button>
+    <button id="bSalir" type="button">Salir</button>
+  </div>
+</header>
+<main id="app"><div class="card login"><p>Cargando…</p></div></main>
+<div class="toast" id="toast" role="status"></div>
+
+<div class="modal" id="mSup" role="dialog" aria-modal="true" aria-labelledby="h-sup">
+  <div class="sheet">
+    <div class="w-top"><h2 id="h-sup">Agregar personal de apoyo</h2><button class="x" data-close="mSup" type="button">Cerrar</button></div>
+    <label for="q">Buscar por nombre o cédula<input id="q" autocomplete="off" placeholder="Escriba al menos 3 letras o números"></label>
+    <div class="results" id="res"></div>
+  </div>
+</div>
+<div class="modal" id="mNr" role="dialog" aria-modal="true" aria-labelledby="h-nr">
+  <div class="sheet">
+    <div class="w-top"><h2 id="h-nr">Persona no registrada</h2><button class="x" data-close="mNr" type="button">Cerrar</button></div>
+    <p class="hint">Use esto solo si la persona trabajó y no aparece en ninguna lista. El administrador la revisará.</p>
+    <label for="nrN">Nombre completo<input id="nrN"></label>
+    <label for="nrC">Cédula<input id="nrC" inputmode="numeric"></label>
+    <label for="nrG">Cargo<input id="nrG" placeholder="Ej: Oficial"></label>
+    <button class="btn-main" id="addNr" type="button">Agregar como presente</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+"use strict";
+const VERSION="2026-12-04";
+const FB_CONFIG={apiKey:"AIzaSyABgbnU5785fOVvUQO_sfNAoKiL6DPfGd8",authDomain:"sersan-asistencia.firebaseapp.com",projectId:"sersan-asistencia",storageBucket:"sersan-asistencia.firebasestorage.app",messagingSenderId:"1006667007859",appId:"1:1006667007859:web:1d309cf907c308901ea706"};
+// Administradores fijos. Deben coincidir con firestore.rules
+const ADMINS_BASE=["elquinterojing@gmail.com"];
+const DEF_PROY=[
+  {id:"windpeshi-ccg",nombre:"Windpeshi / CCG",frentes:["Obra civil CW","Obra civil CCG","Montaje CCG","Revisión CCG"]},
+  {id:"sogamoso",nombre:"UPME Sogamoso T5",frentes:["Obra civil","Montaje"]}
+];
+const MOTIVOS=["Permiso","Incapacidad","No se presentó","Vacaciones","Lluvia / clima","Stand by","Bloqueo / comunidad","Otro"];
+const GRUPO="__GRUPO__";
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const title=n=>String(n||"").toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+const ls={get(k){try{return JSON.parse(localStorage.getItem("asis:"+k))}catch(e){return null}},set(k,v){try{localStorage.setItem("asis:"+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem("asis:"+k)}catch(e){}}};
+function hoy(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)}
+function fmtF(s){if(!s)return"";const[a,m,d]=s.split("-");return d+"/"+m+"/"+a}
+function slug(s){return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)}
+let toastT;function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>e.style.display="none",3200)}
+function dbErr(x){const c=x&&x.code||"";if(c==="permission-denied")return"No tiene permiso para guardar. Pida al administrador que revise su acceso.";if(c==="unavailable")return"Sin conexión. Se guardará cuando vuelva la señal.";return(x&&x.message)||"No se pudo guardar."}
+
+const S={user:null,email:"",rol:"cargando",cfg:null,personal:[],proy:ls.get("proy")||"",view:"asis",
+  st:null,stKey:"",unsubDoc:null,unsubPers:null,unsubCfg:null,dirty:false,pending:false,adminTab:"registros"};
+
+/* ---------- firebase ---------- */
+firebase.initializeApp(FB_CONFIG);
+const db=firebase.firestore();
+db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+const auth=firebase.auth();
+
+function cfg(){const c=S.cfg||{};return{admins:c.admins||[],sst:c.sst||[],proyectos:(c.proyectos&&c.proyectos.length)?c.proyectos:DEF_PROY}}
+function rolDe(email){if(ADMINS_BASE.includes(email)||cfg().admins.includes(email))return"admin";if(cfg().sst.some(x=>(x.email||"").toLowerCase()===email))return"sst";return"sin-permiso"}
+function proyActual(){const ps=cfg().proyectos;return ps.find(p=>p.id===S.proy)||ps[0]}
+function misProyectos(){if(S.rol==="admin")return cfg().proyectos;const me=cfg().sst.find(x=>x.email.toLowerCase()===S.email)||{};const ids=me.proyectos&&me.proyectos.length?me.proyectos:cfg().proyectos.map(p=>p.id);return cfg().proyectos.filter(p=>ids.includes(p.id))}
+function sstNombre(){const me=cfg().sst.find(x=>x.email.toLowerCase()===S.email);return me&&me.nombre?me.nombre:(S.user&&S.user.displayName)||S.email}
+
+$("bSalir").onclick=()=>auth.signOut();
+$("bAdmin").onclick=()=>{S.view=S.view==="admin"?"asis":"admin";render()};
+$("selProy").onchange=e=>{S.proy=e.target.value;ls.set("proy",S.proy);subPersonal();S.stKey="";render()};
+
+auth.onAuthStateChanged(async user=>{
+  [S.unsubDoc,S.unsubPers,S.unsubCfg].forEach(u=>u&&u());S.unsubDoc=S.unsubPers=S.unsubCfg=null;
+  S.user=user;S.personal=[];S.st=null;S.stKey="";
+  if(!user){S.rol="nadie";$("hright").hidden=true;render();return}
+  S.email=(user.email||"").toLowerCase();
+  S.unsubCfg=db.doc("config/general").onSnapshot(snap=>{
+    S.cfg=snap.exists?snap.data():null;
+    const nr=rolDe(S.email);const cambio=nr!==S.rol;S.rol=nr;
+    if(S.rol==="sin-permiso"){$("hright").hidden=false;$("selProy").hidden=true;$("bAdmin").hidden=true;render();return}
+    const mp=misProyectos();if(!mp.some(p=>p.id===S.proy))S.proy=(mp[0]||{}).id||"";
+    $("hright").hidden=false;$("selProy").hidden=mp.length<2;
+    $("selProy").innerHTML=mp.map(p=>`<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("");$("selProy").value=S.proy;
+    $("bAdmin").hidden=S.rol!=="admin";
+    if(cambio||!S.unsubPers)subPersonal();
+    render();
+  },err=>{S.rol=rolDe(S.email);if(S.rol!=="sin-permiso"&&!S.unsubPers)subPersonal();render()});
+});
+
+function subPersonal(){
+  if(S.unsubPers)S.unsubPers();
+  const p=proyActual();if(!p)return;
+  S.unsubPers=db.collection("personal").where("proyecto","==",p.id).onSnapshot(snap=>{
+    S.personal=snap.docs.map(d=>({...d.data(),c:d.data().cedula||d.id,_id:d.id}));
+    S.personal.sort((a,b)=>(a.orden||999)-(b.orden||999)||String(a.nombre).localeCompare(b.nombre));
+    if(!S.dirty)render();else renderList();
+  },err=>{console.warn(err);toast("No se pudo leer el personal: "+dbErr(err))});
+}
+
+function login(){
+  const prov=new firebase.auth.GoogleAuthProvider();prov.setCustomParameters({prompt:"select_account"});
+  auth.signInWithPopup(prov).catch(e=>{if(e&&(e.code==="auth/popup-blocked"||e.code==="auth/operation-not-supported-in-this-environment"))auth.signInWithRedirect(prov);else toast("No se pudo ingresar: "+(e.message||e.code))});
+}
+
+/* ---------- render ---------- */
+function render(){
+  const app=$("app");app.className="";
+  if(S.rol==="cargando"){app.innerHTML=`<div class="card login"><p>Cargando…</p></div>`;return}
+  if(S.rol==="nadie"){app.innerHTML=`<div class="card login"><h2>Asistencia de personal</h2><p>Ingrese con el correo de Google que le autorizó SERSAN.</p><button class="btn-main" id="bLogin" type="button">Ingresar con Google</button><p class="hint">Solo usuarios autorizados. Versión ${VERSION}</p></div>`;$("bLogin").onclick=login;return}
+  if(S.rol==="sin-permiso"){app.innerHTML=`<div class="card login"><h2>Sin acceso</h2><p>El correo <b>${esc(S.email)}</b> no está autorizado.</p><p class="hint">Pida al administrador que lo agregue como SST.</p></div>`;return}
+  $("hsub").textContent=(proyActual()||{}).nombre||"";
+  if(S.view==="admin"&&S.rol==="admin"){app.className="wide";return renderAdmin()}
+  renderAsis();
+}
+
+/* ---------- ASISTENCIA ---------- */
+function frenteKey(){const f=$("frente")?$("frente").value:ls.get("frente");if(f===GRUPO)return"grupo-"+slug(($("grpA")||{}).value||"sin-nombre");return slug(f)}
+function docId(){return[proyActual().id,$("fecha").value,frenteKey(),S.user.uid].join("__")}
+function isG(){return $("frente").value===GRUPO}
+function vacio(){return{marks:{},extra:[],members:[],hIni:ls.get("hIni")||"07:00",hFin:"",torre:ls.get("torre")||"",obs:"",estado:"nuevo",corr:false}}
+
+function renderAsis(){
+  const p=proyActual();
+  $("app").innerHTML=`
+  <section class="card" aria-labelledby="h1">
+    <h2 id="h1">1. Datos del día</h2>
+    <div class="grid2">
+      <label for="fecha">Fecha<input type="date" id="fecha"></label>
+      <label for="frente">Frente<select id="frente">${p.frentes.map(f=>`<option>${esc(f)}</option>`).join("")}<option value="${GRUPO}">Grupo conformado (temporal)</option></select></label>
+    </div>
+    <div class="grid2" id="grpWrap" hidden>
+      <label for="grpF">El grupo trabaja para<select id="grpF">${p.frentes.map(f=>`<option>${esc(f)}</option>`).join("")}</select></label>
+      <label for="grpA">Actividad o nombre del grupo<input id="grpA" placeholder="Ej: Vaciado T-35"></label>
+    </div>
+    <div class="grid2">
+      <label for="torre">Torre o sitio<input id="torre" placeholder="Ej: T-33"></label>
+      <label for="hIni">Hora de inicio<input type="time" id="hIni"></label>
+    </div>
+    <div class="estado"><span id="chip"></span><span class="hint" id="sync"></span></div>
+    <p class="hint">SST: <b>${esc(sstNombre())}</b> · ${esc(S.email)}</p>
+  </section>
+  <section class="card" aria-labelledby="h2">
+    <h2 id="h2">2. Personal</h2>
+    <div class="stats" aria-live="polite">
+      <div class="stat s-ok"><b id="nP">0</b><span>Presentes</span></div>
+      <div class="stat s-bad"><b id="nA">0</b><span>Ausentes</span></div>
+      <div class="stat s-sup"><b id="nS">0</b><span>Apoyo</span></div>
+      <div class="stat s-pen"><b id="nX">0</b><span>Sin marcar</span></div>
+    </div>
+    <div class="row">
+      <button id="allP" type="button">Todos presentes</button>
+      <button id="allA" type="button">Sin actividad hoy</button>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="row">
+      <button id="openSup" type="button" style="flex:1">+ Personal de apoyo</button>
+      <button id="openNr" type="button" style="flex:1">+ Persona no registrada</button>
+    </div>
+  </section>
+  <section class="card" aria-labelledby="h3">
+    <h2 id="h3">3. Guardar</h2>
+    <button class="btn-main" id="bEntrada" type="button">Guardar entrada</button>
+    <p class="hint" id="warn"></p>
+    <hr style="border:none;border-top:1px solid var(--line);width:100%;margin:4px 0">
+    <h2>4. Cierre del día</h2>
+    <div class="grid2">
+      <label for="hFin">Hora de salida<input type="time" id="hFin"></label>
+      <div></div>
+    </div>
+    <label for="obs">Observaciones (opcional)<textarea id="obs" placeholder="Ej: Se suspendió a las 2 pm por lluvia"></textarea></label>
+    <button class="btn-dark" id="bSalida" type="button">Guardar salida y cerrar el día</button>
+    <div id="cierre" hidden class="card" style="padding:12px;background:var(--bg)">
+      <p class="notice ok" style="margin:0">Día cerrado y guardado. Envíe el respaldo por WhatsApp:</p>
+      <pre id="preview"></pre>
+      <div class="grid2"><button id="copy" type="button">Copiar reporte</button><a class="btn btn-wa" id="wa" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>
+    </div>
+  </section>`;
+  // valores iniciales
+  $("fecha").value=ls.get("fecha_"+hoy())||hoy();
+  const fr=ls.get("frente");if(fr&&[...$("frente").options].some(o=>o.value===fr))$("frente").value=fr;
+  bindAsis();loadDoc();
+}
+
+function readForm(){const st=S.st;st.torre=$("torre").value;st.hIni=$("hIni").value;st.hFin=$("hFin").value;st.obs=$("obs").value;if(isG()){st.grupo={trabajaPara:$("grpF").value,actividad:$("grpA").value}}}
+function writeForm(){const st=S.st;$("torre").value=st.torre||"";$("hIni").value=st.hIni||"";$("hFin").value=st.hFin||"";$("obs").value=st.obs||"";if(st.grupo){$("grpF").value=st.grupo.trabajaPara||$("grpF").value;$("grpA").value=st.grupo.actividad||""}}
+
+function loadDoc(){
+  $("grpWrap").hidden=!isG();
+  $("openSup").textContent=isG()?"+ Agregar persona al grupo":"+ Personal de apoyo";
+  if(isG()&&!$("grpA").value){S.st=vacio();S.stKey="";S.dirty=false;writeForm();renderList();return}
+  const id=docId();if(id===S.stKey)return;
+  if(S.unsubDoc)S.unsubDoc();S.stKey=id;S.dirty=false;
+  const draft=ls.get("draft:"+id);
+  S.st=draft||vacio();writeForm();renderList();
+  S.unsubDoc=db.collection("registros").doc(id).onSnapshot({includeMetadataChanges:true},snap=>{
+    S.pending=snap.metadata.hasPendingWrites;
+    if(snap.exists&&!S.dirty){const d=snap.data();S.st={...vacio(),...d,marks:d.marks||{},extra:d.extra||[],members:d.members||[]};writeForm();ls.del("draft:"+id)}
+    renderList();
+  },err=>{console.warn(err);renderList()});
+}
+function touch(){S.dirty=true;readForm();ls.set("draft:"+S.stKey,S.st);renderList()}
+
+function base(){
+  const f=$("frente").value;
+  if(isG())return(S.st.members||[]).map(c=>S.personal.find(p=>p.c===c)).filter(Boolean);
+  return S.personal.filter(p=>p.frente===f&&p.estado!=="Retirado");
+}
+function card(p,extra){
+  const m=S.st.marks[p.c]||{};
+  const cls=extra?(p.t==="sup"?"sup":"nr"):(m.s==="P"?"p":m.s==="A"?"a":"");
+  let tag="";
+  if(extra&&p.t==="sup")tag=`<span class="tag sup">Apoyo · ${esc(p.de)}</span>`;
+  if(extra&&p.t==="nr")tag=`<span class="tag nr">No registrado</span>`;
+  if(!extra&&isG())tag=`<span class="tag sup">De: ${esc(p.frente)}</span> <button class="x" data-rm="${esc(p.c)}" type="button">Quitar</button>`;
+  const horario=m.oh?`<div class="grid2"><label>Inicio<input type="time" data-hi="${esc(p.c)}" value="${esc(m.hi||"")}"></label><label>Salida<input type="time" data-hf="${esc(p.c)}" value="${esc(m.hf||"")}"></label></div><button class="x" data-oh0="${esc(p.c)}" type="button">Usar horario del frente</button>`:`<button class="x" data-oh="${esc(p.c)}" type="button">Otro horario (llegó tarde o salió antes)</button>`;
+  const ctrl=extra?`<button class="x" data-del="${esc(p.c)}" type="button">Quitar</button>`:
+   `<div class="seg"><button type="button" data-p="${esc(p.c)}" class="${m.s==="P"?"on-p":""}">Presente</button><button type="button" data-a="${esc(p.c)}" class="${m.s==="A"?"on-a":""}">Ausente</button></div>
+    ${m.s==="P"?horario:""}
+    ${m.s==="A"?`<select data-mot="${esc(p.c)}" aria-label="Motivo de ausencia">${MOTIVOS.map(x=>`<option ${m.m===x?"selected":""}>${x}</option>`).join("")}</select>`:""}`;
+  return`<div class="w ${cls}"><div class="w-top"><div><div class="w-name">${esc(title(p.nombre))}</div><div class="w-meta">${esc(title(p.cargo||""))}${p.t==="nr"?" · CC "+esc(p.c):""}</div></div>${tag}</div>${ctrl}</div>`;
+}
+function renderList(){
+  if(!$("list")||!S.st)return;
+  const b=base(),st=S.st;
+  $("list").innerHTML=(b.length?b.map(p=>card(p,false)).join(""):`<div class="empty">${isG()?'Toque "+ Agregar persona al grupo" y busque a cada integrante.':"No hay personal activo en este frente."}</div>`)+st.extra.map(p=>card(p,true)).join("");
+  const P=b.filter(p=>(st.marks[p.c]||{}).s==="P").length,A=b.filter(p=>(st.marks[p.c]||{}).s==="A").length;
+  $("nP").textContent=P;$("nA").textContent=A;$("nS").textContent=st.extra.length;$("nX").textContent=b.length-P-A;
+  const est=st.estado||"nuevo";
+  $("chip").innerHTML=est==="cerrado"?`<span class="tag ok">Día cerrado</span>`:est==="abierto"?`<span class="tag sup">Entrada guardada · falta la salida</span>`:`<span class="tag nr">Sin guardar</span>`;
+  $("sync").textContent=S.dirty?"Hay cambios sin guardar.":S.pending?"Guardado en el celular. Se subirá cuando haya señal.":(est!=="nuevo"?"Guardado en la base de datos.":"");
+  $("bEntrada").textContent=est==="nuevo"?"Guardar entrada":"Guardar cambios";
+  $("bSalida").textContent=est==="cerrado"?"Guardar corrección del cierre":"Guardar salida y cerrar el día";
+  const w=[];const falt=b.length-P-A;if(falt)w.push(`Faltan ${falt} por marcar.`);
+  if(isG()&&!$("grpA").value.trim())w.push("Escriba la actividad o nombre del grupo.");
+  $("warn").textContent=w.join(" ");
+  $("cierre").hidden=est!=="cerrado";
+  if(est==="cerrado"){const t=report();$("preview").textContent=t;$("wa").href="https://wa.me/?text="+encodeURIComponent(t)}
+}
+
+function payload(estado){
+  readForm();const st=S.st,p=proyActual(),f=$("frente").value;
+  const now=new Date().toISOString();
+  const pres=base();
+  const out={proyecto:p.id,fecha:$("fecha").value,frente:isG()?"GRUPO":f,cargadoA:isG()?$("grpF").value:f,
+    grupo:isG()?{trabajaPara:$("grpF").value,actividad:$("grpA").value.trim()}:null,
+    torre:st.torre||"",hIni:st.hIni||"",hFin:st.hFin||"",obs:st.obs||"",
+    marks:st.marks,extra:st.extra,members:st.members||[],
+    lista:pres.map(x=>({c:x.c,nombre:x.nombre,cargo:x.cargo||"",frente:x.frente})),
+    uid:S.user.uid,sstEmail:S.email,sstNombre:sstNombre(),estado,actualizado:now,
+    actualizadoTs:firebase.firestore.FieldValue.serverTimestamp()};
+  if(!st.creado)out.creado=now; else out.creado=st.creado;
+  if(estado==="cerrado"){out.cerrado=st.cerrado||now;if(st.estado==="cerrado")out.corregido=now}
+  return out;
+}
+function guardar(estado){
+  if(isG()&&!$("grpA").value.trim()){toast("Escriba la actividad o nombre del grupo");return}
+  if(estado==="cerrado"&&!$("hFin").value){toast("Escriba la hora de salida");$("hFin").focus();return}
+  const d=payload(estado);const id=S.stKey;
+  ls.set("hIni",d.hIni);ls.set("torre",d.torre);
+  S.st={...S.st,...d};S.dirty=false;ls.del("draft:"+id);
+  db.collection("registros").doc(id).set(d).then(()=>{toast(estado==="cerrado"?"Día cerrado y guardado":"Entrada guardada")}).catch(x=>toast(dbErr(x)));
+  // La promesa solo termina con señal; avisamos de una vez
+  toast(navigator.onLine?"Guardando…":"Guardado en el celular. Se subirá cuando haya señal.");
+  renderList();
+  if(estado==="cerrado")setTimeout(()=>$("cierre").scrollIntoView({behavior:"smooth"}),100);
+}
+
+function report(){
+  const st=S.st,b=base(),L=[];
+  const m=c=>st.marks[c]||{};
+  const pres=b.filter(p=>m(p.c).s==="P"),aus=b.filter(p=>m(p.c).s==="A"),sin=b.filter(p=>!m(p.c).s);
+  const sup=st.extra.filter(x=>x.t==="sup"),nr=st.extra.filter(x=>x.t==="nr");
+  if(st.corregido)L.push("⚠️ CORRECCIÓN DEL REPORTE");
+  L.push("📋 ASISTENCIA SERSAN - "+proyActual().nombre.toUpperCase());
+  L.push("Fecha: "+fmtF($("fecha").value));
+  if(isG()){L.push("Frente: GRUPO CONFORMADO - trabaja para "+$("grpF").value);L.push("Actividad: "+($("grpA").value.trim()||"-"))}else L.push("Frente: "+$("frente").value);
+  L.push("Torre/Sitio: "+(st.torre||"-"));
+  L.push("SST: "+sstNombre());
+  L.push("Hora inicio / salida: "+(st.hIni||"-")+" a "+(st.hFin||"-"));
+  L.push(`Total en campo: ${pres.length+sup.length+nr.length}`);
+  const hx=p=>{const k=m(p.c);return k.oh?" - "+(k.hi||st.hIni)+" a "+(k.hf||st.hFin):""};
+  const de=p=>isG()?" - De: "+p.frente:"";
+  const sec=(t,arr,fn)=>{L.push("");L.push(`${t} (${arr.length})`);arr.forEach((p,i)=>L.push(`${i+1}. ${p.nombre}${fn?fn(p):""}`))};
+  sec("✅ PRESENTES",pres,p=>de(p)+hx(p));
+  sec("❌ AUSENTES",aus,p=>de(p)+" - "+(m(p.c).m||"Sin motivo"));
+  if(!isG()&&sup.length)sec("🔄 APOYO",sup,p=>" - Viene de: "+p.de);
+  if(nr.length)sec("🆕 NO REGISTRADO",nr,p=>" - CC "+p.c+(p.cargo?" - "+p.cargo:""));
+  if(sin.length)sec("⏳ SIN MARCAR",sin);
+  if(st.obs){L.push("");L.push("Observaciones: "+st.obs)}
+  L.push("");L.push("Guardado en la app de asistencia.");
+  return L.join("\n");
+}
+
+function bindAsis(){
+  const reload=()=>{ls.set("frente",$("frente").value);ls.set("fecha_"+hoy(),$("fecha").value);S.stKey="";loadDoc()};
+  $("fecha").onchange=reload;$("frente").onchange=reload;
+  $("grpA").onchange=()=>{if(S.dirty&&S.st){const keep=S.st;S.stKey="";loadDoc();if(S.st.estado==="nuevo"){S.st={...keep};touch()}}else{S.stKey="";loadDoc()}};
+  ["torre","hIni","hFin","obs"].forEach(id=>$(id).addEventListener("input",touch));
+  $("grpF").onchange=touch;
+  $("allP").onclick=()=>{base().forEach(p=>{if((S.st.marks[p.c]||{}).s!=="P")S.st.marks[p.c]={s:"P"}});touch()};
+  $("allA").onclick=()=>{base().forEach(p=>S.st.marks[p.c]={s:"A",m:"Lluvia / clima"});touch();toast("Todos ausentes. Ajuste el motivo si no fue lluvia.")};
+  $("bEntrada").onclick=()=>guardar(S.st.estado==="cerrado"?"cerrado":"abierto");
+  $("bSalida").onclick=()=>guardar("cerrado");
+  $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(report());toast("Reporte copiado")}catch(e){toast("Mantenga presionado el texto y copie")}};
+  $("wa").addEventListener("click",()=>{try{navigator.clipboard.writeText(report()).catch(()=>{})}catch(e){}});
+  $("openSup").onclick=()=>{$("q").value="";$("res").innerHTML=`<p class="hint">Escriba para buscar en todos los frentes del proyecto.</p>`;$("h-sup").textContent=isG()?"Agregar persona al grupo":"Agregar personal de apoyo";$("mSup").classList.add("open");$("q").focus()};
+  $("openNr").onclick=()=>{["nrN","nrC","nrG"].forEach(i=>$(i).value="");$("mNr").classList.add("open");$("nrN").focus()};
+}
+// eventos globales de la lista y modales
+document.addEventListener("click",e=>{
+  const d=e.target.dataset||{};if(!S.st)return;const st=S.st;
+  if(d.p){st.marks[d.p]={...(st.marks[d.p]||{}),s:"P"};delete st.marks[d.p].m;touch()}
+  else if(d.a){st.marks[d.a]={s:"A",m:(st.marks[d.a]||{}).m||MOTIVOS[0]};touch()}
+  else if(d.oh){const m=st.marks[d.oh];m.oh=true;m.hi=m.hi||$("hIni").value;m.hf=m.hf||$("hFin").value;touch()}
+  else if(d.oh0){const m=st.marks[d.oh0];delete m.oh;delete m.hi;delete m.hf;touch()}
+  else if(d.del){st.extra=st.extra.filter(x=>x.c!==d.del);touch()}
+  else if(d.rm){st.members=st.members.filter(c=>c!==d.rm);delete st.marks[d.rm];touch()}
+  else if(d.add){
+    const p=S.personal.find(x=>x.c===d.add);
+    if(p&&isG()){if(!st.members.includes(p.c)){st.members.push(p.c);st.marks[p.c]={s:"P"};touch();toast("Agregado al grupo")}}
+    else if(p&&!st.extra.some(x=>x.c===p.c)){st.extra.push({c:p.c,nombre:p.nombre,cargo:p.cargo||"",de:p.frente,t:"sup"});touch();toast("Agregado como apoyo")}
+    $("mSup").classList.remove("open")}
+  else if(d.close){$(d.close).classList.remove("open")}
+});
+document.addEventListener("change",e=>{const d=e.target.dataset||{};if(!S.st)return;
+  if(d.mot){S.st.marks[d.mot].m=e.target.value;touch()}
+  else if(d.hi){S.st.marks[d.hi].hi=e.target.value;touch()}
+  else if(d.hf){S.st.marks[d.hf].hf=e.target.value;touch()}});
+$("q").addEventListener("input",()=>{
+  const q=$("q").value.trim().toLowerCase();if(q.length<3){$("res").innerHTML=`<p class="hint">Escriba al menos 3 letras o números.</p>`;return}
+  const fr=$("frente").value;
+  const r=S.personal.filter(p=>p.estado!=="Retirado"&&(isG()?!S.st.members.includes(p.c):p.frente!==fr)&&(String(p.nombre).toLowerCase().includes(q)||String(p.c).includes(q))).slice(0,25);
+  $("res").innerHTML=r.length?r.map(p=>`<div class="res"><div><div class="w-name">${esc(title(p.nombre))}</div><div class="w-meta">${esc(title(p.cargo||""))} · ${esc(p.frente)}</div></div><button type="button" data-add="${esc(p.c)}">Agregar</button></div>`).join(""):`<p class="hint">No aparece. Si trabajó, use "Persona no registrada".</p>`;
+});
+$("addNr").onclick=()=>{
+  const n=$("nrN").value.trim().toUpperCase(),c=$("nrC").value.replace(/\D/g,"");
+  if(!n||!c){toast("Escriba nombre y cédula");return}
+  if(S.personal.some(p=>p.c===c)){toast("Esa cédula ya está en la lista: use Personal de apoyo");return}
+  S.st.extra.push({c,nombre:n,cargo:$("nrG").value.trim().toUpperCase(),de:"",t:"nr"});touch();$("mNr").classList.remove("open");toast("Agregado como no registrado");
+};
+
+/* ---------- ADMIN ---------- */
+function renderAdmin(){
+  const t=S.adminTab;
+  $("app").innerHTML=`<div class="tabs">${[["registros","Registros"],["personal","Personal"],["sst","SST y accesos"],["exportar","Descargar Excel"]].map(([k,n])=>`<button type="button" data-tab="${k}" class="${t===k?"on":""}">${n}</button>`).join("")}<button type="button" id="bVolver">Volver a asistencia</button></div><div id="adm"></div>`;
+  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{S.adminTab=b.dataset.tab;renderAdmin()});
+  $("bVolver").onclick=()=>{S.view="asis";render()};
+  ({registros:admRegistros,personal:admPersonal,sst:admSST,exportar:admExport})[t]();
+}
+function admRegistros(){
+  const f=ls.get("admFecha")||hoy();
+  $("adm").innerHTML=`<section class="card"><h2>Registros del día</h2><label for="aF" style="max-width:220px">Fecha<input type="date" id="aF" value="${f}"></label><div class="tbl" id="aT"><p class="hint">Cargando…</p></div></section>`;
+  const load=()=>{const fe=$("aF").value;ls.set("admFecha",fe);
+    db.collection("registros").where("fecha","==",fe).get().then(s=>{
+      const rs=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.proyecto===proyActual().id).sort((a,b)=>(a.cargadoA||"").localeCompare(b.cargadoA||""));
+      const fr=proyActual().frentes;const faltan=fr.filter(x=>!rs.some(r=>r.cargadoA===x));
+      $("aT").innerHTML=(faltan.length?`<p class="notice">Sin registro hoy: ${faltan.map(esc).join(", ")}</p>`:"")+(rs.length?`<table><thead><tr><th>Frente</th><th>SST</th><th>Torre</th><th>Horario</th><th>Pres.</th><th>Aus.</th><th>Apoyo</th><th>Estado</th></tr></thead><tbody>${rs.map(r=>{const ms=Object.values(r.marks||{});return`<tr><td>${esc(r.frente==="GRUPO"?"Grupo: "+(r.grupo||{}).actividad+" → "+r.cargadoA:r.frente)}</td><td>${esc(r.sstNombre)}</td><td>${esc(r.torre)}</td><td>${esc(r.hIni||"-")} a ${esc(r.hFin||"-")}</td><td>${ms.filter(m=>m.s==="P").length+(r.extra||[]).length}</td><td>${ms.filter(m=>m.s==="A").length}</td><td>${(r.extra||[]).filter(x=>x.t==="sup").length}</td><td>${r.estado==="cerrado"?'<span class="tag ok">Cerrado</span>':'<span class="tag bad">Salida pendiente</span>'}</td></tr>`}).join("")}</tbody></table>`:`<p class="empty">No hay registros este día.</p>`);
+    }).catch(x=>$("aT").innerHTML=`<p class="notice bad">${esc(dbErr(x))}</p>`)};
+  $("aF").onchange=load;load();
+}
+function admPersonal(){
+  const p=proyActual();const fs=p.frentes;
+  const filtro=ls.get("admFr")||"";
+  const rows=S.personal.filter(x=>!filtro||x.frente===filtro);
+  $("adm").innerHTML=`<section class="card"><h2>Personal · ${esc(p.nombre)}</h2>
+  <div class="row"><select id="pfF" style="max-width:240px"><option value="">Todos los frentes</option>${fs.map(f=>`<option ${f===filtro?"selected":""}>${esc(f)}</option>`).join("")}</select><span class="hint" style="align-self:center">${S.personal.filter(x=>x.estado!=="Retirado").length} activos · ${S.personal.filter(x=>x.estado==="Retirado").length} retirados</span></div>
+  <div class="tbl"><table><thead><tr><th>Orden</th><th>Cédula</th><th>Nombre</th><th>Cargo</th><th>Frente</th><th>Estado</th><th></th></tr></thead><tbody>
+  ${rows.map(x=>`<tr data-pid="${esc(x._id)}"><td><input type="number" value="${esc(x.orden||"")}" data-k="orden" style="width:64px"></td><td>${esc(x.c)}</td><td><input value="${esc(x.nombre)}" data-k="nombre"></td><td><input value="${esc(x.cargo||"")}" data-k="cargo"></td><td><select data-k="frente">${fs.map(f=>`<option ${f===x.frente?"selected":""}>${esc(f)}</option>`).join("")}</select></td><td><select data-k="estado">${["Activo","Retirado"].map(s=>`<option ${s===(x.estado||"Activo")?"selected":""}>${s}</option>`).join("")}</select></td><td><button type="button" data-save="${esc(x._id)}">Guardar</button></td></tr>`).join("")}
+  </tbody></table></div></section>
+  <section class="card"><h2>Agregar trabajador</h2>
+    <div class="grid2"><label>Cédula<input id="nC" inputmode="numeric"></label><label>Nombre completo<input id="nN"></label></div>
+    <div class="grid2"><label>Cargo<input id="nG"></label><label>Frente<select id="nF">${fs.map(f=>`<option>${esc(f)}</option>`).join("")}</select></label></div>
+    <button class="btn-main" id="nAdd" type="button">Agregar</button></section>
+  <section class="card"><h2>Importar lista</h2>
+    <p class="hint">Pegue filas copiadas de Excel con las columnas: Cédula, Nombre, Cargo, Frente (y opcional Orden). Si la cédula ya existe, se actualiza.</p>
+    <textarea id="imp" style="min-height:140px" placeholder="1122406184	YERALDIN MARIA MENDOZA BATISTA	INSPECTOR SST	Obra civil	1"></textarea>
+    <button class="btn-dark" id="bImp" type="button">Importar a ${esc(p.nombre)}</button><p class="hint" id="impMsg"></p></section>`;
+  $("pfF").onchange=e=>{ls.set("admFr",e.target.value);admPersonal()};
+  document.querySelectorAll("[data-save]").forEach(b=>b.onclick=()=>{const tr=b.closest("tr");const up={};tr.querySelectorAll("[data-k]").forEach(i=>up[i.dataset.k]=i.dataset.k==="orden"?(+i.value||null):i.value.trim());if(up.estado==="Retirado")up.fechaRetiro=hoy();up.actualizado=new Date().toISOString();up.actualizadoPor=S.email;db.collection("personal").doc(b.dataset.save).update(up).then(()=>toast("Guardado")).catch(x=>toast(dbErr(x)))});
+  $("nAdd").onclick=()=>{const c=$("nC").value.replace(/\D/g,""),n=$("nN").value.trim().toUpperCase();if(!c||!n)return toast("Escriba cédula y nombre");
+    setPers(c,{nombre:n,cargo:$("nG").value.trim().toUpperCase(),frente:$("nF").value,orden:null}).then(()=>{toast("Trabajador agregado");}).catch(x=>toast(dbErr(x)))};
+  $("bImp").onclick=async()=>{const lines=$("imp").value.split(/\r?\n/).map(l=>l.split(/\t|;/).map(s=>s.trim())).filter(r=>r[0]&&/\d/.test(r[0]));
+    const bad=lines.filter(r=>!fs.includes(r[3]));if(bad.length){$("impMsg").textContent="Frente no válido en: "+bad.map(r=>r[1]).slice(0,5).join(", ")+". Frentes válidos: "+fs.join(", ");return}
+    const batch=db.batch();lines.forEach(r=>{const c=r[0].replace(/\D/g,"");batch.set(db.collection("personal").doc(p.id+"_"+c),{cedula:c,proyecto:p.id,nombre:r[1].toUpperCase(),cargo:(r[2]||"").toUpperCase(),frente:r[3],orden:r[4]?+r[4]:null,estado:"Activo",actualizado:new Date().toISOString(),actualizadoPor:S.email},{merge:true})});
+    batch.commit().then(()=>{$("impMsg").textContent=lines.length+" trabajadores importados.";$("imp").value=""}).catch(x=>$("impMsg").textContent=dbErr(x));$("impMsg").textContent="Importando "+lines.length+"…"};
+}
+function setPers(c,d){const p=proyActual();return db.collection("personal").doc(p.id+"_"+c).set({cedula:c,proyecto:p.id,estado:"Activo",...d,actualizado:new Date().toISOString(),actualizadoPor:S.email},{merge:true})}
+function admSST(){
+  const c=cfg();const ps=c.proyectos;
+  $("adm").innerHTML=`<section class="card"><h2>SST autorizados</h2>
+  <div class="tbl"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Proyectos</th><th></th></tr></thead><tbody>
+  ${c.sst.map((s,i)=>`<tr><td>${esc(s.nombre)}</td><td>${esc(s.email)}</td><td>${esc((s.proyectos||[]).map(id=>(ps.find(p=>p.id===id)||{}).nombre||id).join(", ")||"Todos")}</td><td><button type="button" data-qsst="${i}">Quitar</button></td></tr>`).join("")||`<tr><td colspan="4" class="hint">Aún no hay SST.</td></tr>`}
+  </tbody></table></div>
+  <div class="grid2"><label>Nombre<input id="sN"></label><label>Correo de Google<input id="sE" type="email"></label></div>
+  <div class="row">${ps.map(p=>`<label class="check"><input type="checkbox" class="sP" value="${esc(p.id)}" checked> ${esc(p.nombre)}</label>`).join("")}</div>
+  <button class="btn-main" id="sAdd" type="button">Autorizar SST</button></section>
+  <section class="card"><h2>Administradores</h2>
+  <p class="hint">Fijos: ${ADMINS_BASE.map(esc).join(", ")}</p>
+  <p>${c.admins.map((a,i)=>`${esc(a)} <button class="x" data-qadm="${i}" type="button">Quitar</button>`).join("<br>")||'<span class="hint">Sin administradores adicionales.</span>'}</p>
+  <div class="row"><input id="aE" type="email" placeholder="correo@gmail.com" style="max-width:320px"><button id="aAdd" type="button">Agregar administrador</button></div></section>`;
+  const save=n=>db.doc("config/general").set(n,{merge:true}).then(()=>toast("Guardado")).catch(x=>toast(dbErr(x)));
+  $("sAdd").onclick=()=>{const e=$("sE").value.trim().toLowerCase(),n=$("sN").value.trim();if(!e.includes("@")||!n)return toast("Escriba nombre y correo");
+    const pr=[...document.querySelectorAll(".sP:checked")].map(x=>x.value);const sst=c.sst.filter(x=>x.email!==e).concat([{nombre:n,email:e,proyectos:pr}]);save({sst,sstEmails:sst.map(x=>x.email)})};
+  document.querySelectorAll("[data-qsst]").forEach(b=>b.onclick=()=>{const sst=c.sst.filter((x,i)=>i!==+b.dataset.qsst);save({sst,sstEmails:sst.map(x=>x.email)})});
+  $("aAdd").onclick=()=>{const e=$("aE").value.trim().toLowerCase();if(!e.includes("@"))return;save({admins:[...new Set([...c.admins,e])]})};
+  document.querySelectorAll("[data-qadm]").forEach(b=>b.onclick=()=>save({admins:c.admins.filter((x,i)=>i!==+b.dataset.qadm)}));
+}
+function admExport(){
+  const m=ls.get("admMes")||hoy().slice(0,7);
+  $("adm").innerHTML=`<section class="card"><h2>Descargar Excel del mes</h2>
+  <p class="hint">Incluye una hoja por frente con la asistencia día a día, el detalle de cada persona y el estado de cada registro. El apoyo y los grupos se cargan al frente donde trabajaron.</p>
+  <label style="max-width:220px">Mes<input type="month" id="eM" value="${m}"></label>
+  <button class="btn-main" id="eGo" type="button">Descargar Excel</button><p class="hint" id="eMsg"></p></section>`;
+  $("eGo").onclick=()=>exportar($("eM").value);
+}
+async function exportar(mes){
+  ls.set("admMes",mes);const p=proyActual();$("eMsg").textContent="Preparando…";
+  try{
+    const s=await db.collection("registros").where("fecha",">=",mes+"-01").where("fecha","<=",mes+"-31").get();
+    const rs=s.docs.map(d=>d.data()).filter(r=>r.proyecto===p.id).sort((a,b)=>(a.fecha+a.cargadoA).localeCompare(b.fecha+b.cargadoA));
+    const [y,mm]=mes.split("-").map(Number);const nd=new Date(y,mm,0).getDate();
+    const det=[["Fecha","Frente (cargado a)","Tipo","Actividad grupo","Torre/Sitio","Cédula","Nombre","Cargo","Frente de origen","Asistencia","Motivo ausencia","Hora inicio","Hora salida","SST","Estado del registro"]];
+    const mat={};// frente -> cedula -> {nombre,cargo,dias:{}}
+    const put=(fr,c,n,g,dia,val)=>{mat[fr]=mat[fr]||{};mat[fr][c]=mat[fr][c]||{nombre:n,cargo:g,dias:{}};const prev=mat[fr][c].dias[dia];mat[fr][c].dias[dia]=prev&&prev!==val?prev+"/"+val:val};
+    rs.forEach(r=>{const dia=+r.fecha.slice(8,10);const lista=r.lista||[];const tipo=r.frente==="GRUPO"?"Grupo conformado":"Normal";
+      lista.forEach(x=>{const k=(r.marks||{})[x.c]||{};const hi=k.oh?k.hi:r.hIni,hf=k.oh?k.hf:r.hFin;
+        det.push([r.fecha,r.cargadoA,tipo,(r.grupo||{}).actividad||"",r.torre,x.c,x.nombre,x.cargo,x.frente,k.s==="P"?"Presente":k.s==="A"?"Ausente":"Sin marcar",k.s==="A"?k.m||"":"",k.s==="P"?hi:"",k.s==="P"?hf:"",r.sstNombre,r.estado]);
+        if(k.s)put(r.cargadoA,x.c,x.nombre,x.cargo,dia,k.s==="P"?(r.frente==="GRUPO"?"G":"P"):"A")});
+      (r.extra||[]).forEach(x=>{det.push([r.fecha,r.cargadoA,x.t==="sup"?"Apoyo":"No registrado","",r.torre,x.c,x.nombre,x.cargo||"",x.de||"","Presente","",r.hIni,r.hFin,r.sstNombre,r.estado]);put(r.cargadoA,x.c,x.nombre,x.cargo||"",dia,x.t==="sup"?"AP":"NR")});
+    });
+    const wb=XLSX.utils.book_new();
+    p.frentes.forEach(fr=>{const g=mat[fr]||{};const head=["Cédula","Nombre","Cargo",...Array.from({length:nd},(_,i)=>i+1),"Días presente"];
+      const rows=Object.entries(g).sort((a,b)=>a[1].nombre.localeCompare(b[1].nombre)).map(([c,v])=>{const ds=Array.from({length:nd},(_,i)=>v.dias[i+1]||"");return[c,v.nombre,v.cargo,...ds,ds.filter(d=>/P|G|AP|NR/.test(d)&&!/^A$/.test(d)).length]});
+      const ws=XLSX.utils.aoa_to_sheet([["Asistencia "+fr+" · "+p.nombre+" · "+mes],["P = presente · A = ausente · AP = apoyo de otro frente · G = grupo conformado · NR = no registrado"],[],head,...rows]);
+      ws["!cols"]=[{wch:12},{wch:34},{wch:18},...Array(nd).fill({wch:4}),{wch:12}];
+      XLSX.utils.book_append_sheet(wb,ws,fr.slice(0,31))});
+    const wd=XLSX.utils.aoa_to_sheet(det);wd["!cols"]=det[0].map(()=>({wch:16}));XLSX.utils.book_append_sheet(wb,wd,"Detalle");
+    const reg=[["Fecha","Frente","Actividad grupo","SST","Torre","Hora inicio","Hora salida","Estado","Observaciones"],...rs.map(r=>[r.fecha,r.frente==="GRUPO"?"Grupo → "+r.cargadoA:r.frente,(r.grupo||{}).actividad||"",r.sstNombre,r.torre,r.hIni,r.hFin,r.estado==="cerrado"?"Cerrado":"Salida pendiente",r.obs||""])];
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(reg),"Registros");
+    XLSX.writeFile(wb,`Asistencia_${p.id}_${mes}.xlsx`);
+    $("eMsg").textContent=rs.length+" registros exportados.";
+  }catch(x){$("eMsg").textContent=dbErr(x)}
+}
+
+window.addEventListener("online",()=>{if(S.st)renderList()});
+window.addEventListener("offline",()=>{if(S.st)renderList()});
+})();
+</script>
+</body>
+</html>
