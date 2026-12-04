@@ -461,6 +461,39 @@ async function llenarLibro(buf,mes,regs,personalApp){
     llenados++;
     for(let d=1;d<=31;d++){const v=a&&d<=nd&&a[d]!=null?a[d]:null;if(v==null&&d<=nd)diasSinDato++;put(rn,colL(3+d),v)}
   });
+  // ---- horas extras: solo se escriben las horas en las casillas de cada día ----
+  const num=v=>v==null||v===""?null:(isNaN(+v)?String(v).trim():+v);
+  // ubicar bloques por los encabezados de la fila 4 y los días de la fila 5
+  const r4=rows[4]?[...rows[4].getElementsByTagName("c")]:[];
+  const bloque=txt=>{const c=r4.find(x=>String(val(x)||"").toUpperCase().includes(txt));if(!c)return null;
+    let n=colN(c.getAttribute("r").replace(/\d+/g,""));const map={};let prev=null;
+    for(let i=0;i<70;i++,n++){const v=num(val(getCell(5,colL(n),false)));if(v==="TOTAL")break;if(typeof v!=="number")continue;
+      if(prev===null)prev=v>=26;if(v===1)prev=false;map[(prev?"p":"c")+v]=colL(n)}return map};
+  const heD=bloque("HORAS EXTRAS DIURNAS"),heF=bloque("HORAS EXTRAS DOMINICALES");
+  // festivos desde la hoja PARAMETROS (columna A)
+  const fest=new Set();
+  try{const ps=[...wbx.getElementsByTagName("sheet")].find(s=>(s.getAttribute("name")||"").trim().toUpperCase().startsWith("PARAMETRO"));
+    if(ps){const pr=[...rels.getElementsByTagName("Relationship")].find(r=>r.getAttribute("Id")===(ps.getAttribute("r:id")||ps.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id")));
+      let pt=pr.getAttribute("Target");pt=pt.startsWith("/")?pt.slice(1):"xl/"+pt.replace(/^\.\//,"");const pd=await rd(pt);
+      [...pd.getElementsByTagName("c")].filter(c=>/^A\d+$/.test(c.getAttribute("r"))).forEach(c=>{const v=+val(c);if(v>40000&&v<60000){const d=new Date(Date.UTC(1899,11,30)+v*864e5);fest.add(d.toISOString().slice(0,10))}})}}catch(e){console.warn("festivos",e)}
+  const pm=mm===1?[y-1,12]:[y,mm-1];const mesPrev=pm[0]+"-"+String(pm[1]).padStart(2,"0");
+  const toM=h=>{if(!h)return null;const[a,b]=h.split(":").map(Number);return a*60+b};
+  const he={};// cedula -> col -> horas
+  let heEscritas=0;const sinCol=new Set();
+  if(heD||heF)regs.forEach(r=>{if(!r.fecha)return;const ym=r.fecha.slice(0,7);if(ym!==mes&&ym!==mesPrev)return;
+    const d=+r.fecha.slice(8,10);const key=(ym===mes?"c":"p")+d;
+    const dt=new Date(r.fecha+"T12:00:00");const dow=dt.getDay();const fes=dow===0||fest.has(r.fecha);
+    const col=fes?(heF||{})[key]:(heD||{})[key];if(!col){if(ym===mesPrev&&d>=26||ym===mes&&d<=25)sinCol.add(r.fecha);return}
+    const mk=r.marks||{};
+    const horas=(hi,hf)=>{let a=toM(hi),b=toM(hf);if(a==null||b==null)return 0;if(b<a)b+=1440;
+      const desde=fes?a:Math.max(a,dow===6?8*60:15*60);return Math.max(0,b-desde)/60};
+    const add=(c,hi,hf)=>{c=String(c).replace(/\D/g,"");const h=Math.round(horas(hi,hf)*100)/100;if(!c||!h)return;he[c]=he[c]||{};he[c][col]=Math.max(he[c][col]||0,h)};
+    (r.lista||[]).forEach(x=>{const k=mk[x.c]||{};if(k.s==="P")add(x.c,k.oh?k.hi||r.hIni:r.hIni,k.oh?k.hf||r.hFin:r.hFin)});
+    (r.extra||[]).forEach(x=>add(x.c,r.hIni,r.hFin))});
+  const colsHE=[...Object.values(heD||{}),...Object.values(heF||{})];
+  Object.keys(rows).map(Number).filter(n=>n>=7).forEach(rn=>{
+    const ced=String(val(getCell(rn,"C",false))||"").replace(/\D/g,"");if(ced.length<5||!enApp.has(ced))return;
+    colsHE.forEach(col=>{const v=he[ced]&&he[ced][col]?he[ced][col]:null;if(v)heEscritas++;put(rn,col,v)})});
   // encabezado del mes
   put(1,"K",MESES[mm-1]);put(1,"Q",mm);put(2,"K",y);
   zip.file(tgt,X.serializeToString(doc));
@@ -469,7 +502,7 @@ async function llenarLibro(buf,mes,regs,personalApp){
   zip.file("xl/workbook.xml",X.serializeToString(wbx));
   const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   const faltanEnLibro=Object.keys(att).filter(c=>!vistos.has(c)).map(c=>nombres[c]||c);
-  return{blob,llenados,faltanEnLibro,sinReportes,diasSinDato};
+  return{blob,llenados,faltanEnLibro,sinReportes,diasSinDato,heEscritas,heOk:!!(heD||heF),nFest:fest.size,sinCol:[...sinCol].sort()};
 }
 window.__llenarLibro=llenarLibro;
 
@@ -562,15 +595,16 @@ function admExport(){
   <label style="max-width:220px">Mes<input type="month" id="eM" value="${m}"></label>
   <button class="btn-main" id="eGo" type="button">Descargar Excel</button><p class="hint" id="eMsg"></p></section>
   <section class="card"><h2>Llenar el libro de nómina</h2>
-  <p class="hint">Escoja el libro de nómina del mes (.xlsx). La app llena la hoja ASISTENCIA con 1 (asistió) y 0 (faltó) en los días del mes, buscando a cada trabajador por su cédula. No toca las demás hojas ni a las personas que no están en la app (administrativos, conductores, cocina). Los días sin reporte quedan en blanco para que usted los revise.</p>
+  <p class="hint">Escoja el libro de nómina del mes (.xlsx). La app llena la hoja ASISTENCIA con 1 (asistió) y 0 (faltó) en los días del mes y escribe las horas extras de cada día (lunes a viernes después de las 3:00 p. m., sábado desde las 8:00 a. m., domingos y festivos completos, del 26 del mes anterior al 25), buscando a cada trabajador por su cédula. No calcula valores: las fórmulas del libro hacen el resto. No toca las demás hojas ni a las personas que no están en la app (administrativos, conductores, cocina). Los días sin reporte quedan en blanco para que usted los revise.</p>
   <div class="grid2"><label>Mes de nómina<input type="month" id="nM" value="${m}"></label><label>Libro de nómina<input type="file" id="nFile" accept=".xlsx"></label></div>
   <button class="btn-dark" id="nGo" type="button">Llenar y descargar el libro</button><div id="nMsg"></div></section>`;
   $("eGo").onclick=()=>exportar($("eM").value);
   $("nGo").onclick=async()=>{const f=$("nFile").files[0];if(!f)return toast("Escoja el libro de nómina");const mes=$("nM").value;$("nMsg").innerHTML='<p class="hint">Llenando…</p>';
-    try{const s=await db.collection("registros").where("fecha",">=",mes+"-01").where("fecha","<=",mes+"-31").get();
+    try{const [yy,m2]=mes.split("-").map(Number);const pv=m2===1?(yy-1)+"-12":yy+"-"+String(m2-1).padStart(2,"0");
+      const s=await db.collection("registros").where("fecha",">=",pv+"-26").where("fecha","<=",mes+"-31").get();
       const r=await llenarLibro(await f.arrayBuffer(),mes,s.docs.map(d=>d.data()),S.personal);
       const a=document.createElement("a");a.href=URL.createObjectURL(r.blob);a.download=f.name.replace(/\.xlsx$/i,"")+"_asistencia_"+mes+".xlsx";document.body.appendChild(a);a.click();a.remove();
-      $("nMsg").innerHTML=`<p class="notice ok">Libro llenado: ${r.llenados} trabajadores.</p>`+
+      $("nMsg").innerHTML=`<p class="notice ok">Libro llenado: ${r.llenados} trabajadores. Horas extras escritas en ${r.heEscritas} casillas${r.nFest?" ("+r.nFest+" festivos leídos de PARÁMETROS)":""}.</p>`+(r.sinCol.length?`<p class="notice">Hubo horas extras en ${r.sinCol.map(f=>esc(fmtF(f))).join(", ")}, pero el libro no tiene casilla para ese día. Escríbalas a mano.</p>`:"")+(r.heOk?"":`<p class="notice">No encontré los bloques de horas extras en la hoja ASISTENCIA; solo se llenó la asistencia.</p>`)+
         (r.faltanEnLibro.length?`<p class="notice">Tienen asistencia en la app pero no están en el libro: ${r.faltanEnLibro.map(esc).join(", ")}</p>`:"")+
         (r.sinReportes.length?`<p class="notice">Están en el libro y en la app, pero no tienen ningún reporte este mes: ${r.sinReportes.map(esc).join(", ")}</p>`:"")+
         (r.diasSinDato?`<p class="hint">${r.diasSinDato} casillas de días quedaron en blanco porque no hubo reporte de esa persona ese día.</p>`:"");
