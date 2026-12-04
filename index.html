@@ -111,6 +111,7 @@ td select,td input{min-height:34px;padding:4px 6px}
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 (function(){
 "use strict";
@@ -424,6 +425,54 @@ $("addNr").onclick=()=>{
   S.st.extra.push({c,nombre:n,cargo:$("nrG").value.trim().toUpperCase(),de:"",t:"nr"});touch();$("mNr").classList.remove("open");toast("Agregado como no registrado");
 };
 
+/* ---------- llenar libro de nómina (edita solo la hoja ASISTENCIA dentro del .xlsx) ---------- */
+const MESES=["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
+function colL(n){let s="";while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
+function colN(s){let n=0;for(const ch of s)n=n*26+ch.charCodeAt(0)-64;return n}
+async function llenarLibro(buf,mes,regs,personalApp){
+  const zip=await JSZip.loadAsync(buf);const P=new DOMParser(),X=new XMLSerializer();
+  const rd=async p=>{const f=zip.file(p);if(!f)throw new Error("El archivo no es un libro de Excel válido ("+p+").");return P.parseFromString(await f.async("string"),"application/xml")};
+  const wbx=await rd("xl/workbook.xml");const sh=[...wbx.getElementsByTagName("sheet")].find(s=>(s.getAttribute("name")||"").trim().toUpperCase()==="ASISTENCIA");
+  if(!sh)throw new Error("El libro no tiene una hoja llamada ASISTENCIA.");
+  const rid=sh.getAttribute("r:id")||sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id");
+  const rels=await rd("xl/_rels/workbook.xml.rels");const rel=[...rels.getElementsByTagName("Relationship")].find(r=>r.getAttribute("Id")===rid);
+  let tgt=rel.getAttribute("Target");tgt=tgt.startsWith("/")?tgt.slice(1):"xl/"+tgt.replace(/^\.\//,"");
+  let ss=[];if(zip.file("xl/sharedStrings.xml")){const sx=await rd("xl/sharedStrings.xml");ss=[...sx.getElementsByTagName("si")].map(si=>[...si.getElementsByTagName("t")].map(t=>t.textContent).join(""))}
+  const doc=await rd(tgt);const NS=doc.documentElement.namespaceURI;
+  const sd=doc.getElementsByTagName("sheetData")[0];const rows={};[...sd.getElementsByTagName("row")].forEach(r=>rows[+r.getAttribute("r")]=r);
+  const val=c=>{if(!c)return null;const t=c.getAttribute("t");if(t==="inlineStr"){const x=c.getElementsByTagName("t")[0];return x?x.textContent:""}const v=c.getElementsByTagName("v")[0];if(!v)return null;return t==="s"?ss[+v.textContent]:v.textContent};
+  const getCell=(rn,col,crear)=>{let row=rows[rn];if(!row){if(!crear)return null;row=doc.createElementNS(NS,"row");row.setAttribute("r",rn);const nx=Object.keys(rows).map(Number).filter(n=>n>rn).sort((a,b)=>a-b)[0];sd.insertBefore(row,nx?rows[nx]:null);rows[rn]=row}
+    const ref=col+rn;const cs=[...row.getElementsByTagName("c")];let c=cs.find(x=>x.getAttribute("r")===ref);
+    if(!c&&crear){c=doc.createElementNS(NS,"c");c.setAttribute("r",ref);const after=cs.find(x=>colN(x.getAttribute("r").replace(/\d+/g,""))>colN(col));row.insertBefore(c,after||null)}return c};
+  const put=(rn,col,v)=>{const c=getCell(rn,col,v!=null);if(!c)return;[...c.childNodes].forEach(n=>c.removeChild(n));c.removeAttribute("t");
+    if(v==null)return;if(typeof v==="number"){const e=doc.createElementNS(NS,"v");e.textContent=String(v);c.appendChild(e)}else{c.setAttribute("t","inlineStr");const is=doc.createElementNS(NS,"is"),t=doc.createElementNS(NS,"t");t.textContent=v;is.appendChild(t);c.appendChild(is)}};
+  // asistencia por cédula y día
+  const [y,mm]=mes.split("-").map(Number);const nd=new Date(y,mm,0).getDate();
+  const att={},nombres={};
+  regs.forEach(r=>{if(!r.fecha||!r.fecha.startsWith(mes))return;const d=+r.fecha.slice(8,10);const mk=r.marks||{};
+    const set=(c,v,n)=>{c=String(c).replace(/\D/g,"");if(!c)return;nombres[c]=n;att[c]=att[c]||{};att[c][d]=Math.max(att[c][d]??-1,v)};
+    (r.lista||[]).forEach(x=>{const k=mk[x.c]||{};if(k.s==="P")set(x.c,1,x.nombre);else if(k.s==="A")set(x.c,0,x.nombre)});
+    (r.extra||[]).forEach(x=>set(x.c,1,x.nombre))});
+  const enApp=new Set((personalApp||[]).map(p=>String(p.c)));Object.keys(att).forEach(c=>enApp.add(c));
+  let llenados=0,diasSinDato=0;const vistos=new Set(),sinReportes=[];
+  Object.keys(rows).map(Number).filter(n=>n>=7).forEach(rn=>{
+    const ced=String(val(getCell(rn,"C",false))||"").replace(/\D/g,"");if(ced.length<5||!enApp.has(ced))return;
+    vistos.add(ced);const a=att[ced];if(!a){sinReportes.push(String(val(getCell(rn,"B",false))||ced).trim());}
+    llenados++;
+    for(let d=1;d<=31;d++){const v=a&&d<=nd&&a[d]!=null?a[d]:null;if(v==null&&d<=nd)diasSinDato++;put(rn,colL(3+d),v)}
+  });
+  // encabezado del mes
+  put(1,"K",MESES[mm-1]);put(1,"Q",mm);put(2,"K",y);
+  zip.file(tgt,X.serializeToString(doc));
+  // recalcular fórmulas al abrir
+  const cp=wbx.getElementsByTagName("calcPr")[0];if(cp)cp.setAttribute("fullCalcOnLoad","1");else{const e=wbx.createElementNS(wbx.documentElement.namespaceURI,"calcPr");e.setAttribute("fullCalcOnLoad","1");wbx.documentElement.appendChild(e)}
+  zip.file("xl/workbook.xml",X.serializeToString(wbx));
+  const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  const faltanEnLibro=Object.keys(att).filter(c=>!vistos.has(c)).map(c=>nombres[c]||c);
+  return{blob,llenados,faltanEnLibro,sinReportes,diasSinDato};
+}
+window.__llenarLibro=llenarLibro;
+
 /* ---------- ADMIN ---------- */
 function renderAdmin(){
   const t=S.adminTab;
@@ -439,9 +488,25 @@ function admRegistros(){
     db.collection("registros").where("fecha","==",fe).get().then(s=>{
       const rs=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.proyecto===proyActual().id).sort((a,b)=>(a.cargadoA||"").localeCompare(b.cargadoA||""));
       const fr=proyActual().frentes;const faltan=fr.filter(x=>!rs.some(r=>r.cargadoA===x));
-      $("aT").innerHTML=(faltan.length?`<p class="notice">Sin registro hoy: ${faltan.map(esc).join(", ")}</p>`:"")+(rs.length?`<table><thead><tr><th>Frente</th><th>SST</th><th>Torre</th><th>Horario</th><th>Pres.</th><th>Aus.</th><th>Apoyo</th><th>Estado</th></tr></thead><tbody>${rs.map(r=>{const ms=Object.values(r.marks||{});return`<tr><td>${esc(r.frente==="GRUPO"?"Grupo: "+(r.grupo||{}).actividad+" → "+r.cargadoA:r.frente)}</td><td>${esc(r.sstNombre)}</td><td>${esc(r.torre)}</td><td>${esc(r.hIni||"-")} a ${esc(r.hFin||"-")}</td><td>${ms.filter(m=>m.s==="P").length+(r.extra||[]).length}</td><td>${ms.filter(m=>m.s==="A").length}</td><td>${(r.extra||[]).filter(x=>x.t==="sup").length}</td><td>${r.estado==="cerrado"?'<span class="tag ok">Cerrado</span>':'<span class="tag bad">Salida pendiente</span>'}</td></tr>`}).join("")}</tbody></table>`:`<p class="empty">No hay registros este día.</p>`);
+      $("aT").innerHTML=(faltan.length?`<p class="notice">Sin registro hoy: ${faltan.map(esc).join(", ")}</p>`:"")+(rs.length?`<table><thead><tr><th>Frente</th><th>SST</th><th>Torre</th><th>Horario</th><th>Pres.</th><th>Aus.</th><th>Apoyo</th><th>Estado</th></tr></thead><tbody>${rs.map(r=>{const ms=Object.values(r.marks||{});return`<tr><td>${esc(r.frente==="GRUPO"?"Grupo: "+(r.grupo||{}).actividad+" → "+r.cargadoA:r.frente)}</td><td>${esc(r.sstNombre)}</td><td>${esc(r.torre)}</td><td>${esc(r.hIni||"-")} a ${esc(r.hFin||"-")}</td><td>${ms.filter(m=>m.s==="P").length+(r.extra||[]).length}</td><td>${ms.filter(m=>m.s==="A").length}</td><td>${(r.extra||[]).filter(x=>x.t==="sup").length}</td><td>${r.estado==="cerrado"?'<span class="tag ok">Cerrado</span>':'<span class="tag bad">Salida pendiente</span>'}</td></tr>`}).join("")}</tbody></table>`+rs.map(detalleRegistro).join(""):`<p class="empty">No hay registros este día.</p>`);
     }).catch(x=>$("aT").innerHTML=`<p class="notice bad">${esc(dbErr(x))}</p>`)};
   $("aF").onchange=load;load();
+}
+function detalleRegistro(r){
+  const mk=r.marks||{},lista=r.lista||[];
+  const hx=k=>k.oh?` (${esc(k.hi||r.hIni)} a ${esc(k.hf||r.hFin)})`:"";
+  const pres=lista.filter(x=>(mk[x.c]||{}).s==="P"),aus=lista.filter(x=>(mk[x.c]||{}).s==="A"),sin=lista.filter(x=>!(mk[x.c]||{}).s);
+  const sup=(r.extra||[]).filter(x=>x.t==="sup"),nr=(r.extra||[]).filter(x=>x.t==="nr");
+  const li=(arr,fn)=>arr.length?`<ol style="margin:4px 0 8px;padding-left:22px">${arr.map(x=>`<li>${esc(title(x.nombre))}${fn?fn(x):""}</li>`).join("")}</ol>`:`<p class="hint" style="margin:4px 0 8px">Ninguno</p>`;
+  const nom=r.frente==="GRUPO"?"Grupo: "+((r.grupo||{}).actividad||"")+" → "+r.cargadoA:r.frente;
+  return`<details class="card" style="margin-top:10px;padding:10px 14px"><summary style="cursor:pointer;font-weight:600">${esc(nom)} · ${esc(r.sstNombre)} · ${pres.length+sup.length+nr.length} presentes, ${aus.length} ausentes ${r.estado==="cerrado"?'<span class="tag ok">Cerrado</span>':'<span class="tag bad">Salida pendiente</span>'}</summary>
+  <p class="hint">Torre/sitio: ${esc(r.torre||"-")} · Horario: ${esc(r.hIni||"-")} a ${esc(r.hFin||"-")}${r.corregido?" · Corregido "+esc(r.corregido.slice(0,16).replace("T"," ")):""}</p>
+  <b style="color:var(--ok)">Asistieron (${pres.length})</b>${li(pres,x=>(r.frente==="GRUPO"?" · de "+esc(x.frente):"")+hx(mk[x.c]))}
+  <b style="color:var(--bad)">No asistieron (${aus.length})</b>${li(aus,x=>" · "+esc(mk[x.c].m||"Sin motivo"))}
+  ${sup.length?`<b style="color:var(--sup)">Apoyo (${sup.length})</b>${li(sup,x=>" · viene de "+esc(x.de))}`:""}
+  ${nr.length?`<b style="color:var(--warn)">No registrados (${nr.length})</b>${li(nr,x=>" · CC "+esc(x.c))}`:""}
+  ${sin.length?`<b>Sin marcar (${sin.length})</b>${li(sin)}`:""}
+  ${r.obs?`<p class="hint">Observaciones: ${esc(r.obs)}</p>`:""}</details>`;
 }
 function admPersonal(){
   const p=proyActual();const fs=p.frentes;
@@ -495,8 +560,21 @@ function admExport(){
   $("adm").innerHTML=`<section class="card"><h2>Descargar Excel del mes</h2>
   <p class="hint">Incluye una hoja por frente con la asistencia día a día, el detalle de cada persona y el estado de cada registro. El apoyo y los grupos se cargan al frente donde trabajaron.</p>
   <label style="max-width:220px">Mes<input type="month" id="eM" value="${m}"></label>
-  <button class="btn-main" id="eGo" type="button">Descargar Excel</button><p class="hint" id="eMsg"></p></section>`;
+  <button class="btn-main" id="eGo" type="button">Descargar Excel</button><p class="hint" id="eMsg"></p></section>
+  <section class="card"><h2>Llenar el libro de nómina</h2>
+  <p class="hint">Escoja el libro de nómina del mes (.xlsx). La app llena la hoja ASISTENCIA con 1 (asistió) y 0 (faltó) en los días del mes, buscando a cada trabajador por su cédula. No toca las demás hojas ni a las personas que no están en la app (administrativos, conductores, cocina). Los días sin reporte quedan en blanco para que usted los revise.</p>
+  <div class="grid2"><label>Mes de nómina<input type="month" id="nM" value="${m}"></label><label>Libro de nómina<input type="file" id="nFile" accept=".xlsx"></label></div>
+  <button class="btn-dark" id="nGo" type="button">Llenar y descargar el libro</button><div id="nMsg"></div></section>`;
   $("eGo").onclick=()=>exportar($("eM").value);
+  $("nGo").onclick=async()=>{const f=$("nFile").files[0];if(!f)return toast("Escoja el libro de nómina");const mes=$("nM").value;$("nMsg").innerHTML='<p class="hint">Llenando…</p>';
+    try{const s=await db.collection("registros").where("fecha",">=",mes+"-01").where("fecha","<=",mes+"-31").get();
+      const r=await llenarLibro(await f.arrayBuffer(),mes,s.docs.map(d=>d.data()),S.personal);
+      const a=document.createElement("a");a.href=URL.createObjectURL(r.blob);a.download=f.name.replace(/\.xlsx$/i,"")+"_asistencia_"+mes+".xlsx";document.body.appendChild(a);a.click();a.remove();
+      $("nMsg").innerHTML=`<p class="notice ok">Libro llenado: ${r.llenados} trabajadores.</p>`+
+        (r.faltanEnLibro.length?`<p class="notice">Tienen asistencia en la app pero no están en el libro: ${r.faltanEnLibro.map(esc).join(", ")}</p>`:"")+
+        (r.sinReportes.length?`<p class="notice">Están en el libro y en la app, pero no tienen ningún reporte este mes: ${r.sinReportes.map(esc).join(", ")}</p>`:"")+
+        (r.diasSinDato?`<p class="hint">${r.diasSinDato} casillas de días quedaron en blanco porque no hubo reporte de esa persona ese día.</p>`:"");
+    }catch(x){$("nMsg").innerHTML=`<p class="notice bad">${esc(x.message||dbErr(x))}</p>`}};
 }
 async function exportar(mes){
   ls.set("admMes",mes);const p=proyActual();$("eMsg").textContent="Preparando…";
