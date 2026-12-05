@@ -281,6 +281,7 @@ function loadDoc(){
   S.st=draft||vacio();writeForm();renderList();
   S.unsubDoc=db.collection("registros").doc(id).onSnapshot({includeMetadataChanges:true},snap=>{
     S.pending=snap.metadata.hasPendingWrites;if(!$("torre"))return;
+    if(!snap.exists&&!snap.metadata.hasPendingWrites&&!snap.metadata.fromCache&&S.st&&S.st.estado&&S.st.estado!=="nuevo"){S.st=vacio();S.dirty=false;ls.del("draft:"+id);writeForm()}
     if(snap.exists&&!S.dirty){const d=snap.data();S.st={...vacio(),...d,marks:d.marks||{},extra:d.extra||[],members:d.members||[]};writeForm();ls.del("draft:"+id)}
     renderList();
   },err=>{console.warn(err);renderList()});
@@ -585,7 +586,9 @@ function admRegistros(){
       $("aT").innerHTML=(faltan.length?`<p class="notice">Sin registro hoy: ${faltan.map(esc).join(", ")}</p>`:"")+(rs.length?`<table><thead><tr><th>Frente</th><th>SST</th><th>Torre</th><th>Horario</th><th>Pres.</th><th>Aus.</th><th>Apoyo</th><th>Estado</th></tr></thead><tbody>${rs.map(r=>{const ms=Object.values(r.marks||{});return`<tr><td>${esc(r.frente==="GRUPO"?"Grupo: "+(r.grupo||{}).actividad+" → "+r.cargadoA:r.frente)}</td><td>${esc(r.sstNombre)}</td><td>${esc(r.torre)}</td><td>${esc(r.hIni||"-")} a ${esc(r.hFin||"-")}</td><td>${ms.filter(m=>m.s==="P").length+(r.extra||[]).length}</td><td>${ms.filter(m=>m.s==="A").length}</td><td>${(r.extra||[]).filter(x=>x.t==="sup").length}</td><td>${r.estado==="cerrado"?'<span class="tag ok">Cerrado</span>':'<span class="tag bad">Salida pendiente</span>'}</td></tr>`}).join("")}</tbody></table>`+rs.map(detalleRegistro).join(""):`<p class="empty">No hay registros este día.</p>`);
     }).catch(x=>$("aT").innerHTML=`<p class="notice bad">${esc(dbErr(x))}</p>`)};
   $("aF").onchange=load;load();S.reloadRegs=load;
-  $("aT").addEventListener("click",e=>{const id=e.target.dataset&&e.target.dataset.edit;if(id)editarRegistro(S.admRegs[id])});
+  $("aT").addEventListener("click",async e=>{const ds=e.target.dataset||{};if(ds.edit)return editarRegistro(S.admRegs[ds.edit]);
+    if(ds.delr){const b=e.target;if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="¿Seguro? Eliminar";b.style.fontWeight="700";return}
+      try{b.disabled=true;await db.collection("registros").doc(ds.delr).delete();ls.del("draft:"+ds.delr);toast("Registro eliminado");load()}catch(x){toast("No se pudo eliminar: "+dbErr(x));b.disabled=false}}});
 }
 function editarRegistro(r){
   if(!r)return;const mk=JSON.parse(JSON.stringify(r.marks||{}));const lista=r.lista||[];const extra=(r.extra||[]).map(x=>({...x}));
@@ -639,7 +642,7 @@ function detalleRegistro(r){
   ${sin.length?`<b>Sin marcar (${sin.length})</b>${li(sin)}`:""}
   ${r.obs?`<p class="hint">Observaciones: ${esc(r.obs)}</p>`:""}
   ${(r.correcciones||[]).length?`<b>Correcciones del administrador</b><ul style="margin:4px 0 8px;padding-left:22px">${r.correcciones.map(c=>`<li class="small">${esc(c.fecha.slice(0,16).replace("T"," "))} · ${esc(c.por)} · ${esc(c.motivo)}<br><span class="hint">${c.cambios.map(esc).join("; ")}</span></li>`).join("")}</ul>`:""}
-  <button type="button" class="btn-dark" data-edit="${esc(r.id)}">Corregir asistencia</button></details>`;
+  <div class="row"><button type="button" class="btn-dark" data-edit="${esc(r.id)}">Corregir asistencia</button><button type="button" style="border-color:var(--bad);color:var(--bad)" data-delr="${esc(r.id)}">Eliminar este registro</button></div></details>`;
 }
 function admPersonal(){
   const p=proyActual();const fs=p.frentes;
@@ -706,12 +709,18 @@ function admExport(){
   <p class="hint">Borra de la base de datos todos los registros de asistencia de un mes del proyecto ${esc(proyActual().nombre)}. No se puede deshacer. Antes, descargue el Excel del mes y guárdelo en el Drive. El personal no se borra.</p>
   <div class="grid2"><label>Mes a borrar<input type="month" id="dM"></label><label>Escriba ELIMINAR para confirmar<input id="dC" autocomplete="off"></label></div>
   <button type="button" id="dGo" style="border-color:var(--bad);color:var(--bad)">Eliminar asistencias del mes</button><p class="hint" id="dMsg"></p></section>`;
-  $("dGo").onclick=async()=>{const mes=$("dM").value;if(!mes)return toast("Escoja el mes");if($("dC").value.trim().toUpperCase()!=="ELIMINAR")return toast("Escriba ELIMINAR para confirmar");
-    $("dMsg").textContent="Buscando registros…";
-    try{const s=await db.collection("registros").where("fecha",">=",mes+"-01").where("fecha","<=",mes+"-31").get();
-      const docs=s.docs.filter(d=>d.data().proyecto===proyActual().id);if(!docs.length){$("dMsg").textContent="No hay registros de ese mes.";return}
-      for(let i=0;i<docs.length;i+=400){const b=db.batch();docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
-      $("dMsg").textContent=docs.length+" registros eliminados.";$("dC").value=""}catch(x){$("dMsg").textContent=dbErr(x)}};
+  $("dGo").onclick=async()=>{const mes=$("dM").value;if(!/^\d{4}-\d{2}$/.test(mes))return toast("Escoja el mes");if($("dC").value.trim().toUpperCase()!=="ELIMINAR")return toast("Escriba ELIMINAR para confirmar");
+    if(!navigator.onLine){$("dMsg").textContent="Necesita conexión a internet para eliminar.";return}
+    const pid=proyActual().id;$("dMsg").textContent="Buscando registros de "+mes+" en "+proyActual().nombre+"…";
+    try{const q=db.collection("registros").where("fecha",">=",mes+"-01").where("fecha","<=",mes+"-31");
+      const s=await q.get({source:"server"});
+      const docs=s.docs.filter(d=>d.data().proyecto===pid);
+      if(!docs.length){const otros=s.docs.length;$("dMsg").textContent="No hay registros de "+mes+" en "+proyActual().nombre+"."+(otros?" Hay "+otros+" de otro proyecto: cambie el proyecto arriba.":"");return}
+      $("dMsg").textContent="Eliminando "+docs.length+" registros…";
+      for(let i=0;i<docs.length;i+=400){const b=db.batch();docs.slice(i,i+400).forEach(d=>{b.delete(d.ref);ls.del("draft:"+d.id)});await b.commit()}
+      const v=await q.get({source:"server"});const quedan=v.docs.filter(d=>d.data().proyecto===pid).length;
+      $("dMsg").textContent=quedan?`Se eliminaron ${docs.length-quedan}, pero ${quedan} siguen en la base. Probablemente un celular los volvió a subir; pida a los SST que recarguen la app y repita.`:`Listo: ${docs.length} registros eliminados y verificados en la base de datos.`;$("dC").value=""}
+    catch(x){$("dMsg").textContent="No se pudo eliminar: "+dbErr(x)+" (código: "+(x&&x.code||"?")+")"}};
   $("eGo").onclick=()=>exportar($("eM").value);
   $("nGo").onclick=async()=>{const f=$("nFile").files[0];if(!f)return toast("Escoja el libro de nómina");const mes=$("nM").value;$("nMsg").innerHTML='<p class="hint">Llenando…</p>';
     try{const [yy,m2]=mes.split("-").map(Number);const pv=m2===1?(yy-1)+"-12":yy+"-"+String(m2-1).padStart(2,"0");
