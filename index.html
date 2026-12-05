@@ -506,13 +506,69 @@ async function llenarLibro(buf,mes,regs,personalApp){
 }
 window.__llenarLibro=llenarLibro;
 
+/* ---------- festivos de Colombia (Ley Emiliani) y horas extras por día ---------- */
+function festivosCO(y){const f=new Set(),iso=d=>d.toISOString().slice(0,10),D=(m,d)=>new Date(Date.UTC(y,m-1,d));
+  const lunes=d=>{const w=d.getUTCDay();if(w!==1)d.setUTCDate(d.getUTCDate()+((8-w)%7));return d};
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,g=Math.floor((8*b+13)/25),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+19*l)/433);
+  const mes=Math.floor((h+l-7*m+90)/25),dia=(h+l-7*m+33*mes+19)%32;const pascua=D(mes,dia);const P=n=>{const x=new Date(pascua);x.setUTCDate(x.getUTCDate()+n);return x};
+  [D(1,1),D(5,1),D(7,20),D(8,7),D(12,8),D(12,25),P(-3),P(-2)].forEach(x=>f.add(iso(x)));
+  [D(1,6),D(3,19),D(6,29),D(8,15),D(10,12),D(11,1),D(11,11),P(43),P(64),P(71)].forEach(x=>f.add(iso(lunes(x))));return f}
+function horasExtraDia(fecha,hi,hf,fest){const toM=h=>{if(!h)return null;const[a,b]=h.split(":").map(Number);return a*60+b};
+  const dt=new Date(fecha+"T12:00:00"),dow=dt.getDay(),fes=dow===0||(fest&&fest.has(fecha));let a=toM(hi),b=toM(hf);if(a==null||b==null)return{tipo:fes?"F":"D",horas:0};if(b<a)b+=1440;
+  const desde=fes?a:Math.max(a,dow===6?8*60:15*60);return{tipo:fes?"F":"D",horas:Math.round(Math.max(0,b-desde)/60*100)/100}}
+function admMes(){
+  const m=ls.get("admMesVista")||hoy().slice(0,7);
+  $("adm").innerHTML=`<section class="card"><h2>Vista del mes · ${esc(proyActual().nombre)}</h2>
+  <p class="hint">Proyección de lo que se va a llenar en el libro de nómina: asistencia del mes calendario y horas extras del 26 del mes anterior al 25. Lunes a viernes cuentan después de las 3:00 p. m., sábado desde las 8:00 a. m., domingos y festivos completos.</p>
+  <div class="row"><label style="max-width:220px">Mes de nómina<input type="month" id="vM" value="${m}"></label></div><div id="vOut"><p class="hint">Cargando…</p></div></section>`;
+  $("vM").onchange=()=>{ls.set("admMesVista",$("vM").value);admMes()};vistaMes(m);
+}
+async function vistaMes(mes){
+  const out=$("vOut");
+  try{const [y,mm]=mes.split("-").map(Number);const pv=mm===1?(y-1)+"-12":y+"-"+String(mm-1).padStart(2,"0");const nd=new Date(y,mm,0).getDate();
+    const s=await db.collection("registros").where("fecha",">=",pv+"-26").where("fecha","<=",mes+"-31").get();
+    const rs=s.docs.map(d=>d.data()).filter(r=>r.proyecto===proyActual().id);
+    const fest=new Set([...festivosCO(y),...festivosCO(y-1)]);
+    const P={};const persona=(c,n,g,fr)=>{c=String(c);P[c]=P[c]||{c,nombre:n,cargo:g||"",frente:fr||"",asis:{},he:{}};return P[c]};
+    rs.forEach(r=>{const d=+r.fecha.slice(8,10),enMes=r.fecha.startsWith(mes);const mk=r.marks||{};
+      const heOk=(r.fecha.startsWith(pv)&&d>=26)||(enMes&&d<=25);
+      const reg=(x,k,hi,hf)=>{const p=persona(x.c,x.nombre,x.cargo,x.frente||x.de||r.cargadoA);
+        if(enMes&&k)p.asis[d]=Math.max(p.asis[d]??-1,k==="P"?1:0);
+        if(k==="P"&&heOk){const h=horasExtraDia(r.fecha,hi,hf,fest);if(h.horas){const key=r.fecha;p.he[key]={...h,horas:Math.max((p.he[key]||{}).horas||0,h.horas)}}}};
+      (r.lista||[]).forEach(x=>{const k=mk[x.c]||{};if(k.s)reg(x,k.s,k.oh?k.hi||r.hIni:r.hIni,k.oh?k.hf||r.hFin:r.hFin)});
+      (r.extra||[]).forEach(x=>reg(x,"P",r.hIni,r.hFin))});
+    const ps=Object.values(P).sort((a,b)=>(a.frente+a.nombre).localeCompare(b.frente+b.nombre));
+    if(!ps.length){out.innerHTML=`<p class="empty">No hay registros para este período.</p>`;return}
+    const dias=Array.from({length:nd},(_,i)=>i+1);
+    const per=[];{let d=new Date(pv+"-26T12:00:00");const fin=new Date(mes+"-25T12:00:00");while(d<=fin){per.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1)}}
+    const dowL=["D","L","M","M","J","V","S"];
+    const esF=f=>{const w=new Date(f+"T12:00:00").getDay();return w===0||fest.has(f)};
+    const th=(f,lbl)=>`<th style="text-align:center;padding:4px;${esF(f)?"background:var(--bad-bg);color:var(--bad)":""}">${lbl}<br><span style="font-weight:400">${dowL[new Date(f+"T12:00:00").getDay()]}</span></th>`;
+    const cellA=v=>v===1?`<td style="text-align:center;background:var(--ok-bg);color:var(--ok);font-weight:600">1</td>`:v===0?`<td style="text-align:center;background:var(--bad-bg);color:var(--bad);font-weight:600">0</td>`:`<td></td>`;
+    const fmtH=h=>String(h).replace(".",",");
+    const stick='style="position:sticky;left:0;background:var(--surface);z-index:1;min-width:190px"';
+    let html=`<h2 style="margin-top:8px">Asistencia · ${esc(MESES[mm-1])} ${y}</h2><p class="hint">1 = asistió · 0 = faltó · vacío = sin reporte. En rojo, domingos y festivos.</p>
+    <div class="tbl"><table style="font-size:13px"><thead><tr><th ${stick}>Trabajador</th>${dias.map(d=>th(mes+"-"+String(d).padStart(2,"0"),d)).join("")}<th>Total</th><th>Sin reporte</th></tr></thead><tbody>`+
+      ps.map(p=>{const tot=dias.reduce((s,d)=>s+(p.asis[d]===1?1:0),0),sin=dias.filter(d=>p.asis[d]==null).length;
+        return`<tr><td ${stick}><b>${esc(title(p.nombre))}</b><br><span class="hint">${esc(p.c)} · ${esc(p.frente)}</span></td>${dias.map(d=>cellA(p.asis[d])).join("")}<td style="text-align:center;font-weight:700">${tot}</td><td style="text-align:center">${sin||""}</td></tr>`}).join("")+`</tbody></table></div>`;
+    html+=`<h2 style="margin-top:18px">Horas extras · del ${esc(fmtF(per[0]))} al ${esc(fmtF(per[per.length-1]))}</h2><p class="hint">Negro = H.E. diurna · <span style="color:var(--bad)">Rojo = dominical/festiva</span>.</p>
+    <div class="tbl"><table style="font-size:13px"><thead><tr><th ${stick}>Trabajador</th>${per.map(f=>th(f,+f.slice(8,10))).join("")}<th>H.E. diurnas</th><th>H.E. dom/fest</th></tr></thead><tbody>`+
+      ps.map(p=>{let tD=0,tF=0;const cs=per.map(f=>{const h=p.he[f];if(!h)return"<td></td>";if(h.tipo==="F")tF+=h.horas;else tD+=h.horas;
+          return`<td style="text-align:center;${h.tipo==="F"?"color:var(--bad);font-weight:600":""}">${fmtH(h.horas)}</td>`}).join("");
+        return`<tr><td ${stick}><b>${esc(title(p.nombre))}</b><br><span class="hint">${esc(p.c)}</span></td>${cs}<td style="text-align:center;font-weight:700">${fmtH(Math.round(tD*100)/100)}</td><td style="text-align:center;font-weight:700;color:var(--bad)">${fmtH(Math.round(tF*100)/100)}</td></tr>`}).join("")+`</tbody></table></div>`;
+    const pend=rs.filter(r=>r.estado!=="cerrado").length;
+    if(pend)html=`<p class="notice">${pend} registro${pend>1?"s":""} de este período tienen la salida pendiente; sus horas extras no se pueden calcular hasta que se cierren.</p>`+html;
+    out.innerHTML=html;
+  }catch(x){out.innerHTML=`<p class="notice bad">${esc(dbErr(x))}</p>`}
+}
+
 /* ---------- ADMIN ---------- */
 function renderAdmin(){
   const t=S.adminTab;
-  $("app").innerHTML=`<div class="tabs">${[["registros","Registros"],["personal","Personal"],["sst","SST y accesos"],["exportar","Descargar Excel"]].map(([k,n])=>`<button type="button" data-tab="${k}" class="${t===k?"on":""}">${n}</button>`).join("")}<button type="button" id="bVolver">Volver a asistencia</button></div><div id="adm"></div>`;
+  $("app").innerHTML=`<div class="tabs">${[["registros","Registros"],["mes","Vista del mes"],["personal","Personal"],["sst","SST y accesos"],["exportar","Excel y espacio"]].map(([k,n])=>`<button type="button" data-tab="${k}" class="${t===k?"on":""}">${n}</button>`).join("")}<button type="button" id="bVolver">Volver a asistencia</button></div><div id="adm"></div>`;
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{S.adminTab=b.dataset.tab;renderAdmin()});
   $("bVolver").onclick=()=>{S.view="asis";render()};
-  ({registros:admRegistros,personal:admPersonal,sst:admSST,exportar:admExport})[t]();
+  ({registros:admRegistros,mes:admMes,personal:admPersonal,sst:admSST,exportar:admExport})[t]();
 }
 function admRegistros(){
   const f=ls.get("admFecha")||hoy();
@@ -544,11 +600,12 @@ function detalleRegistro(r){
 function admPersonal(){
   const p=proyActual();const fs=p.frentes;
   const filtro=ls.get("admFr")||"";
-  const rows=S.personal.filter(x=>!filtro||x.frente===filtro);
+  const verRet=!!ls.get("verRet");
+  const rows=S.personal.filter(x=>(!filtro||x.frente===filtro)&&(verRet||x.estado!=="Retirado"));
   $("adm").innerHTML=`<section class="card"><h2>Personal · ${esc(p.nombre)}</h2>
-  <div class="row"><select id="pfF" style="max-width:240px"><option value="">Todos los frentes</option>${fs.map(f=>`<option ${f===filtro?"selected":""}>${esc(f)}</option>`).join("")}</select><span class="hint" style="align-self:center">${S.personal.filter(x=>x.estado!=="Retirado").length} activos · ${S.personal.filter(x=>x.estado==="Retirado").length} retirados</span></div>
+  <div class="row"><select id="pfF" style="max-width:240px"><option value="">Todos los frentes</option>${fs.map(f=>`<option ${f===filtro?"selected":""}>${esc(f)}</option>`).join("")}</select><label class="check" style="font-size:14px"><input type="checkbox" id="pfR" ${verRet?"checked":""}> Ver retirados</label><span class="hint" style="align-self:center">${S.personal.filter(x=>x.estado!=="Retirado").length} activos · ${S.personal.filter(x=>x.estado==="Retirado").length} retirados</span></div>
   <div class="tbl"><table><thead><tr><th>Orden</th><th>Cédula</th><th>Nombre</th><th>Cargo</th><th>Frente</th><th>Estado</th><th></th></tr></thead><tbody>
-  ${rows.map(x=>`<tr data-pid="${esc(x._id)}"><td><input type="number" value="${esc(x.orden||"")}" data-k="orden" style="width:64px"></td><td>${esc(x.c)}</td><td><input value="${esc(x.nombre)}" data-k="nombre"></td><td><input value="${esc(x.cargo||"")}" data-k="cargo"></td><td><select data-k="frente">${fs.map(f=>`<option ${f===x.frente?"selected":""}>${esc(f)}</option>`).join("")}</select></td><td><select data-k="estado">${["Activo","Retirado"].map(s=>`<option ${s===(x.estado||"Activo")?"selected":""}>${s}</option>`).join("")}</select></td><td><button type="button" data-save="${esc(x._id)}">Guardar</button></td></tr>`).join("")}
+  ${rows.map(x=>`<tr data-pid="${esc(x._id)}"><td><input type="number" value="${esc(x.orden||"")}" data-k="orden" style="width:64px"></td><td>${esc(x.c)}</td><td><input value="${esc(x.nombre)}" data-k="nombre"></td><td><input value="${esc(x.cargo||"")}" data-k="cargo"></td><td><select data-k="frente">${fs.map(f=>`<option ${f===x.frente?"selected":""}>${esc(f)}</option>`).join("")}</select></td><td><select data-k="estado">${["Activo","Retirado"].map(s=>`<option ${s===(x.estado||"Activo")?"selected":""}>${s}</option>`).join("")}</select></td><td style="white-space:nowrap"><button type="button" data-save="${esc(x._id)}">Guardar</button> <button type="button" class="x" style="color:var(--bad)" data-delp="${esc(x._id)}">Eliminar</button></td></tr>`).join("")}
   </tbody></table></div></section>
   <section class="card"><h2>Agregar trabajador</h2>
     <div class="grid2"><label>Cédula<input id="nC" inputmode="numeric"></label><label>Nombre completo<input id="nN"></label></div>
@@ -559,7 +616,10 @@ function admPersonal(){
     <textarea id="imp" style="min-height:140px" placeholder="1122406184	YERALDIN MARIA MENDOZA BATISTA	INSPECTOR SST	Obra civil	1"></textarea>
     <button class="btn-dark" id="bImp" type="button">Importar a ${esc(p.nombre)}</button><p class="hint" id="impMsg"></p></section>`;
   $("pfF").onchange=e=>{ls.set("admFr",e.target.value);admPersonal()};
+  $("pfR").onchange=e=>{ls.set("verRet",e.target.checked);admPersonal()};
   document.querySelectorAll("[data-save]").forEach(b=>b.onclick=()=>{const tr=b.closest("tr");const up={};tr.querySelectorAll("[data-k]").forEach(i=>up[i.dataset.k]=i.dataset.k==="orden"?(+i.value||null):i.value.trim());if(up.estado==="Retirado")up.fechaRetiro=hoy();up.actualizado=new Date().toISOString();up.actualizadoPor=S.email;db.collection("personal").doc(b.dataset.save).update(up).then(()=>toast("Guardado")).catch(x=>toast(dbErr(x)))});
+  document.querySelectorAll("[data-delp]").forEach(b=>b.onclick=()=>{if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="¿Seguro? Eliminar";b.style.fontWeight="700";return}
+    db.collection("personal").doc(b.dataset.delp).delete().then(()=>toast("Trabajador eliminado")).catch(x=>toast(dbErr(x)))});
   $("nAdd").onclick=()=>{const c=$("nC").value.replace(/\D/g,""),n=$("nN").value.trim().toUpperCase();if(!c||!n)return toast("Escriba cédula y nombre");
     setPers(c,{nombre:n,cargo:$("nG").value.trim().toUpperCase(),frente:$("nF").value,orden:null}).then(()=>{toast("Trabajador agregado");}).catch(x=>toast(dbErr(x)))};
   $("bImp").onclick=async()=>{const lines=$("imp").value.split(/\r?\n/).map(l=>l.split(/\t|;/).map(s=>s.trim())).filter(r=>r[0]&&/\d/.test(r[0]));
@@ -597,7 +657,17 @@ function admExport(){
   <section class="card"><h2>Llenar el libro de nómina</h2>
   <p class="hint">Escoja el libro de nómina del mes (.xlsx). La app llena la hoja ASISTENCIA con 1 (asistió) y 0 (faltó) en los días del mes y escribe las horas extras de cada día (lunes a viernes después de las 3:00 p. m., sábado desde las 8:00 a. m., domingos y festivos completos, del 26 del mes anterior al 25), buscando a cada trabajador por su cédula. No calcula valores: las fórmulas del libro hacen el resto. No toca las demás hojas ni a las personas que no están en la app (administrativos, conductores, cocina). Los días sin reporte quedan en blanco para que usted los revise.</p>
   <div class="grid2"><label>Mes de nómina<input type="month" id="nM" value="${m}"></label><label>Libro de nómina<input type="file" id="nFile" accept=".xlsx"></label></div>
-  <button class="btn-dark" id="nGo" type="button">Llenar y descargar el libro</button><div id="nMsg"></div></section>`;
+  <button class="btn-dark" id="nGo" type="button">Llenar y descargar el libro</button><div id="nMsg"></div></section>
+  <section class="card"><h2>Liberar espacio</h2>
+  <p class="hint">Borra de la base de datos todos los registros de asistencia de un mes del proyecto ${esc(proyActual().nombre)}. No se puede deshacer. Antes, descargue el Excel del mes y guárdelo en el Drive. El personal no se borra.</p>
+  <div class="grid2"><label>Mes a borrar<input type="month" id="dM"></label><label>Escriba ELIMINAR para confirmar<input id="dC" autocomplete="off"></label></div>
+  <button type="button" id="dGo" style="border-color:var(--bad);color:var(--bad)">Eliminar asistencias del mes</button><p class="hint" id="dMsg"></p></section>`;
+  $("dGo").onclick=async()=>{const mes=$("dM").value;if(!mes)return toast("Escoja el mes");if($("dC").value.trim().toUpperCase()!=="ELIMINAR")return toast("Escriba ELIMINAR para confirmar");
+    $("dMsg").textContent="Buscando registros…";
+    try{const s=await db.collection("registros").where("fecha",">=",mes+"-01").where("fecha","<=",mes+"-31").get();
+      const docs=s.docs.filter(d=>d.data().proyecto===proyActual().id);if(!docs.length){$("dMsg").textContent="No hay registros de ese mes.";return}
+      for(let i=0;i<docs.length;i+=400){const b=db.batch();docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
+      $("dMsg").textContent=docs.length+" registros eliminados.";$("dC").value=""}catch(x){$("dMsg").textContent=dbErr(x)}};
   $("eGo").onclick=()=>exportar($("eM").value);
   $("nGo").onclick=async()=>{const f=$("nFile").files[0];if(!f)return toast("Escoja el libro de nómina");const mes=$("nM").value;$("nMsg").innerHTML='<p class="hint">Llenando…</p>';
     try{const [yy,m2]=mes.split("-").map(Number);const pv=m2===1?(yy-1)+"-12":yy+"-"+String(m2-1).padStart(2,"0");
