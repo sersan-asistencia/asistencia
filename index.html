@@ -88,6 +88,7 @@ td select,td input{min-height:34px;padding:4px 6px}
 </header>
 <main id="app"><div class="card login"><p>Cargando…</p></div></main>
 <div class="toast" id="toast" role="status"></div>
+<div class="modal" id="mEdit" role="dialog" aria-modal="true"></div>
 
 <div class="modal" id="mSup" role="dialog" aria-modal="true" aria-labelledby="h-sup">
   <div class="sheet">
@@ -279,7 +280,7 @@ function loadDoc(){
   const draft=ls.get("draft:"+id);
   S.st=draft||vacio();writeForm();renderList();
   S.unsubDoc=db.collection("registros").doc(id).onSnapshot({includeMetadataChanges:true},snap=>{
-    S.pending=snap.metadata.hasPendingWrites;
+    S.pending=snap.metadata.hasPendingWrites;if(!$("torre"))return;
     if(snap.exists&&!S.dirty){const d=snap.data();S.st={...vacio(),...d,marks:d.marks||{},extra:d.extra||[],members:d.members||[]};writeForm();ls.del("draft:"+id)}
     renderList();
   },err=>{console.warn(err);renderList()});
@@ -312,7 +313,10 @@ function renderList(){
   const P=b.filter(p=>(st.marks[p.c]||{}).s==="P").length,A=b.filter(p=>(st.marks[p.c]||{}).s==="A").length;
   $("nP").textContent=P;$("nA").textContent=A;$("nS").textContent=st.extra.length;$("nX").textContent=b.length-P-A;
   const est=st.estado||"nuevo";
-  $("chip").innerHTML=est==="cerrado"?`<span class="tag ok">Día cerrado</span>`:est==="abierto"?`<span class="tag sup">Entrada guardada · falta la salida</span>`:`<span class="tag nr">Sin guardar</span>`;
+  S.locked=est==="cerrado"&&S.rol!=="admin";
+  document.querySelectorAll("#list button,#list select,#list input,#allP,#allA,#openSup,#openNr,#torre,#hIni,#hFin,#obs,#bEntrada,#bSalida,#grpF").forEach(x=>x.disabled=S.locked);
+  $("bEntrada").hidden=$("bSalida").hidden=S.locked;
+  $("chip").innerHTML=(S.locked?`<span class="notice" style="display:block;margin-bottom:6px">Este día ya está cerrado. Si hay un error, pídale al administrador que lo corrija.</span>`:"")+est==="cerrado"?`<span class="tag ok">Día cerrado</span>`:est==="abierto"?`<span class="tag sup">Entrada guardada · falta la salida</span>`:`<span class="tag nr">Sin guardar</span>`;
   $("sync").textContent=S.dirty?"Hay cambios sin guardar.":S.pending?"Guardado en el celular. Se subirá cuando haya señal.":(est!=="nuevo"?"Guardado en la base de datos.":"");
   $("bEntrada").textContent=est==="nuevo"?"Guardar entrada":"Guardar cambios";
   $("bSalida").textContent=est==="cerrado"?"Guardar corrección del cierre":"Guardar salida y cerrar el día";
@@ -394,7 +398,7 @@ function bindAsis(){
 }
 // eventos globales de la lista y modales
 document.addEventListener("click",e=>{
-  const d=e.target.dataset||{};if(!S.st)return;const st=S.st;
+  const d=e.target.dataset||{};if(d.close){$(d.close).classList.remove("open");return}if(!S.st||S.locked||S.view==="admin")return;const st=S.st;
   if(d.p){st.marks[d.p]={...(st.marks[d.p]||{}),s:"P"};delete st.marks[d.p].m;touch()}
   else if(d.a){st.marks[d.a]={s:"A",m:(st.marks[d.a]||{}).m||MOTIVOS[0]};touch()}
   else if(d.oh){const m=st.marks[d.oh];m.oh=true;m.hi=m.hi||$("hIni").value;m.hf=m.hf||$("hFin").value;touch()}
@@ -408,7 +412,7 @@ document.addEventListener("click",e=>{
     $("mSup").classList.remove("open")}
   else if(d.close){$(d.close).classList.remove("open")}
 });
-document.addEventListener("change",e=>{const d=e.target.dataset||{};if(!S.st)return;
+document.addEventListener("change",e=>{const d=e.target.dataset||{};if(!S.st||S.locked||S.view==="admin")return;
   if(d.mot){S.st.marks[d.mot].m=e.target.value;touch()}
   else if(d.hi){S.st.marks[d.hi].hi=e.target.value;touch()}
   else if(d.hf){S.st.marks[d.hf].hf=e.target.value;touch()}});
@@ -576,10 +580,48 @@ function admRegistros(){
   const load=()=>{const fe=$("aF").value;ls.set("admFecha",fe);
     db.collection("registros").where("fecha","==",fe).get().then(s=>{
       const rs=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.proyecto===proyActual().id).sort((a,b)=>(a.cargadoA||"").localeCompare(b.cargadoA||""));
+      S.admRegs={};rs.forEach(r=>S.admRegs[r.id]=r);
       const fr=proyActual().frentes;const faltan=fr.filter(x=>!rs.some(r=>r.cargadoA===x));
       $("aT").innerHTML=(faltan.length?`<p class="notice">Sin registro hoy: ${faltan.map(esc).join(", ")}</p>`:"")+(rs.length?`<table><thead><tr><th>Frente</th><th>SST</th><th>Torre</th><th>Horario</th><th>Pres.</th><th>Aus.</th><th>Apoyo</th><th>Estado</th></tr></thead><tbody>${rs.map(r=>{const ms=Object.values(r.marks||{});return`<tr><td>${esc(r.frente==="GRUPO"?"Grupo: "+(r.grupo||{}).actividad+" → "+r.cargadoA:r.frente)}</td><td>${esc(r.sstNombre)}</td><td>${esc(r.torre)}</td><td>${esc(r.hIni||"-")} a ${esc(r.hFin||"-")}</td><td>${ms.filter(m=>m.s==="P").length+(r.extra||[]).length}</td><td>${ms.filter(m=>m.s==="A").length}</td><td>${(r.extra||[]).filter(x=>x.t==="sup").length}</td><td>${r.estado==="cerrado"?'<span class="tag ok">Cerrado</span>':'<span class="tag bad">Salida pendiente</span>'}</td></tr>`}).join("")}</tbody></table>`+rs.map(detalleRegistro).join(""):`<p class="empty">No hay registros este día.</p>`);
     }).catch(x=>$("aT").innerHTML=`<p class="notice bad">${esc(dbErr(x))}</p>`)};
-  $("aF").onchange=load;load();
+  $("aF").onchange=load;load();S.reloadRegs=load;
+  $("aT").addEventListener("click",e=>{const id=e.target.dataset&&e.target.dataset.edit;if(id)editarRegistro(S.admRegs[id])});
+}
+function editarRegistro(r){
+  if(!r)return;const mk=JSON.parse(JSON.stringify(r.marks||{}));const lista=r.lista||[];const extra=(r.extra||[]).map(x=>({...x}));
+  const opt=(v,sel)=>["P","A",""].map(o=>`<option value="${o}" ${o===(sel||"")?"selected":""}>${o==="P"?"Asistió":o==="A"?"No asistió":"Sin marcar"}</option>`).join("");
+  const nom=r.frente==="GRUPO"?"Grupo: "+((r.grupo||{}).actividad||"")+" → "+r.cargadoA:r.frente;
+  const m=$("mEdit");
+  m.innerHTML=`<div class="sheet" style="max-width:860px"><div class="w-top"><h2>Corregir · ${esc(nom)} · ${esc(fmtF(r.fecha))}</h2><button class="x" data-close="mEdit" type="button">Cerrar</button></div>
+  <p class="hint">SST: ${esc(r.sstNombre)}. Las correcciones quedan registradas a su nombre.</p>
+  <div class="grid2"><label>Hora de inicio del frente<input type="time" id="eHi" value="${esc(r.hIni||"")}"></label><label>Hora de salida del frente<input type="time" id="eHf" value="${esc(r.hFin||"")}"></label></div>
+  <div class="tbl"><table><thead><tr><th>Trabajador</th><th>Asistencia</th><th>Motivo</th><th>Inicio</th><th>Salida</th></tr></thead><tbody>
+  ${lista.map((x,i)=>{const k=mk[x.c]||{};return`<tr data-ec="${esc(x.c)}"><td>${esc(title(x.nombre))}<br><span class="hint">${esc(x.c)}</span></td><td><select data-f="s">${opt("",k.s)}</select></td>
+    <td><select data-f="m"><option value=""></option>${MOTIVOS.map(o=>`<option ${o===k.m?"selected":""}>${o}</option>`).join("")}</select></td>
+    <td><input type="time" data-f="hi" value="${esc(k.oh?k.hi||"":"")}" title="Solo si es distinta a la del frente"></td><td><input type="time" data-f="hf" value="${esc(k.oh?k.hf||"":"")}"></td></tr>`}).join("")}
+  ${extra.map(x=>`<tr data-ex="${esc(x.c)}"><td>${esc(title(x.nombre))}<br><span class="hint">${x.t==="sup"?"Apoyo · "+esc(x.de):"No registrado · CC "+esc(x.c)}</span></td><td><select data-f="keep"><option value="1">Asistió</option><option value="0">Quitar</option></select></td><td></td><td></td><td></td></tr>`).join("")}
+  </tbody></table></div>
+  <p class="hint">Inicio y salida por persona: déjelos vacíos si trabajó el horario del frente.</p>
+  <label>Motivo de la corrección<input id="eMot" placeholder="Ej: El SST lo marcó ausente por error; sí asistió"></label>
+  <button class="btn-main" id="eSave" type="button">Guardar corrección</button><p class="hint" id="eMsg"></p></div>`;
+  m.classList.add("open");
+  $("eSave").onclick=async()=>{
+    const mot=$("eMot").value.trim();if(!mot){toast("Escriba el motivo de la corrección");$("eMot").focus();return}
+    const nuevo={},cambios=[];
+    m.querySelectorAll("tr[data-ec]").forEach(tr=>{const c=tr.dataset.ec,g=f=>tr.querySelector(`[data-f="${f}"]`).value;const s=g("s"),hi=g("hi"),hf=g("hf");
+      const k={};if(s)k.s=s;if(s==="A")k.m=g("m")||"Otro";if(s==="P"&&(hi||hf)){k.oh=true;k.hi=hi||$("eHi").value;k.hf=hf||$("eHf").value}
+      if(s)nuevo[c]=k;const ant=mk[c]||{};
+      const txt=o=>o.s==="P"?"asistió"+(o.oh?` (${o.hi} a ${o.hf})`:""):o.s==="A"?"no asistió ("+(o.m||"")+")":"sin marcar";
+      if(txt(ant)!==txt(k))cambios.push((lista.find(x=>x.c===c)||{}).nombre+": "+txt(ant)+" → "+txt(k))});
+    const ext=extra.filter(x=>{const keep=m.querySelector(`tr[data-ex="${CSS.escape(x.c)}"] [data-f="keep"]`).value==="1";if(!keep)cambios.push(x.nombre+": quitado ("+(x.t==="sup"?"apoyo":"no registrado")+")");return keep});
+    if($("eHi").value!==(r.hIni||""))cambios.push("Hora inicio del frente: "+(r.hIni||"-")+" → "+$("eHi").value);
+    if($("eHf").value!==(r.hFin||""))cambios.push("Hora salida del frente: "+(r.hFin||"-")+" → "+$("eHf").value);
+    if(!cambios.length){toast("No hay cambios");return}
+    const now=new Date().toISOString();
+    try{$("eSave").disabled=true;$("eMsg").textContent="Guardando…";
+      await db.collection("registros").doc(r.id).update({marks:nuevo,extra:ext,hIni:$("eHi").value,hFin:$("eHf").value,corregido:now,corregidoPor:S.email,
+        correcciones:firebase.firestore.FieldValue.arrayUnion({fecha:now,por:S.email,motivo:mot,cambios})});
+      toast("Corrección guardada");m.classList.remove("open");S.reloadRegs&&S.reloadRegs()}catch(x){$("eMsg").textContent=dbErr(x);$("eSave").disabled=false}};
 }
 function detalleRegistro(r){
   const mk=r.marks||{},lista=r.lista||[];
@@ -595,7 +637,9 @@ function detalleRegistro(r){
   ${sup.length?`<b style="color:var(--sup)">Apoyo (${sup.length})</b>${li(sup,x=>" · viene de "+esc(x.de))}`:""}
   ${nr.length?`<b style="color:var(--warn)">No registrados (${nr.length})</b>${li(nr,x=>" · CC "+esc(x.c))}`:""}
   ${sin.length?`<b>Sin marcar (${sin.length})</b>${li(sin)}`:""}
-  ${r.obs?`<p class="hint">Observaciones: ${esc(r.obs)}</p>`:""}</details>`;
+  ${r.obs?`<p class="hint">Observaciones: ${esc(r.obs)}</p>`:""}
+  ${(r.correcciones||[]).length?`<b>Correcciones del administrador</b><ul style="margin:4px 0 8px;padding-left:22px">${r.correcciones.map(c=>`<li class="small">${esc(c.fecha.slice(0,16).replace("T"," "))} · ${esc(c.por)} · ${esc(c.motivo)}<br><span class="hint">${c.cambios.map(esc).join("; ")}</span></li>`).join("")}</ul>`:""}
+  <button type="button" class="btn-dark" data-edit="${esc(r.id)}">Corregir asistencia</button></details>`;
 }
 function admPersonal(){
   const p=proyActual();const fs=p.frentes;
